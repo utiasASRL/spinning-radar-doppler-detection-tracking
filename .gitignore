@@ -1,0 +1,32 @@
+# ---- Vendored upstream repos (tracked only as patches under patches/) ----
+LIDAR_Groundtruth/mmdetection3d/
+LIDAR_Groundtruth/third_party/MS3D/
+
+# ---- Model weights ----
+LIDAR_Groundtruth/weights/
+*.pth
+*.ckpt
+
+# ---- Intermediate data ----
+*.pkl
+*.pcd
+*.bin
+*.npy
+
+# ---- Build artifacts / caches ----
+**/__pycache__/
+**/*.egg-info/
+**/*.pyc
+**/build/
+**/outputs/
+LIDAR_Groundtruth/src/outputs/
+
+# ---- Media / large binaries ----
+*.zip
+*.mp4
+
+# ---- Editor / OS ----
+.DS_Store
+*.swp
+.idea/
+.vscode/

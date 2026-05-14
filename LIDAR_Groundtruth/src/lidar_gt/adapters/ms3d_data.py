@@ -1,0 +1,207 @@
+"""Convert a Boreas sequence into the MS3D++ "custom_dataset" on-disk format.
+
+Layout produced (per MS3D++'s `AUTO_LABEL_YOUR_DATA.md`):
+
+    <out_root>/<dataset_name>/
+        sequences/
+            <sequence_name>/
+                lidar/<frame_ts>.pcd       # ASCII PCD, xyzi
+                lidar_odom.npy             # (N, 4, 4) float32, T_world_lidar per frame
+                <sequence_name>.pkl        # per-frame info list (this module writes it)
+        ImageSets/
+            train.txt                      # one line per sequence name
+            val.txt                        # empty (we don't have ground truth)
+
+Idempotent: skips conversion if `lidar/` already has the expected number of
+.pcd files and `lidar_odom.npy` exists. Delete the target dir to force regen.
+
+This adapter is the on-disk bridge; the MS3D++ pipeline reads from here.
+"""
+from __future__ import annotations
+
+import pickle
+from pathlib import Path
+from typing import Optional
+
+import numpy as np
+
+from lidar_gt.datasets.boreas import BoreasSequence
+
+
+def _write_pcd_ascii(path: Path, xyzi: np.ndarray) -> None:
+    """Write an ASCII PCD readable by open3d (used by MS3D++'s custom loader).
+
+    open3d's `read_point_cloud(...).points` only reads xyz. The intensity
+    column is written but won't reach the detector through this loader — it's
+    re-introduced by the detector's per-sweep accumulation pipeline (which
+    treats the missing channel as 0). This matches MS3D++'s assumption.
+    """
+    n = xyzi.shape[0]
+    with open(path, "w") as f:
+        f.write("# .PCD v0.7 - Point Cloud Data file format\n")
+        f.write("VERSION 0.7\n")
+        f.write("FIELDS x y z intensity\n")
+        f.write("SIZE 4 4 4 4\n")
+        f.write("TYPE F F F F\n")
+        f.write("COUNT 1 1 1 1\n")
+        f.write(f"WIDTH {n}\n")
+        f.write("HEIGHT 1\n")
+        f.write("VIEWPOINT 0 0 0 1 0 0 0\n")
+        f.write(f"POINTS {n}\n")
+        f.write("DATA ascii\n")
+        # f-string formatting in a loop is slow; vectorize via np.savetxt
+        np.savetxt(f, xyzi, fmt="%.6f %.6f %.6f %.4f")
+
+
+def _boreas_bin_to_xyzi(bin_path: Path) -> np.ndarray:
+    """Load Boreas 6-feat .bin and return (N, 4) [x, y, z, intensity_normalized]."""
+    pts = np.fromfile(str(bin_path), dtype=np.float32).reshape(-1, 6)
+    xyz = pts[:, :3]
+    intensity = (pts[:, 3:4] / 255.0).astype(np.float32)
+    return np.concatenate([xyz, intensity], axis=1)
+
+
+def convert_boreas_to_ms3d(
+    seq_root: str | Path,
+    out_root: str | Path,
+    dataset_name: str = "boreas",
+    sequence_name: Optional[str] = None,
+    max_frames: Optional[int] = None,
+    force: bool = False,
+) -> dict:
+    """Materialize MS3D++ custom_dataset layout for one Boreas sequence.
+
+    Args:
+        seq_root: Boreas sequence root, e.g. /raid/exi/boreas-2024-12-04-11-45
+        out_root: where the MS3D++ dataset folder will be created
+        dataset_name: folder name; passed to MS3D++ as the dataset directory
+        sequence_name: name of this sequence inside the dataset. Defaults to
+            the Boreas folder basename.
+        max_frames: optional cap (for quick tests)
+        force: if True, re-convert even if outputs already exist
+
+    Returns:
+        dict with keys: dataset_dir, sequence_dir, pcd_dir, odom_path, n_frames
+    """
+    seq = BoreasSequence(seq_root)
+    n_total = len(seq)
+    n = min(n_total, max_frames) if max_frames else n_total
+
+    dataset_dir = Path(out_root) / dataset_name
+    seq_name = sequence_name or Path(seq_root).name
+    seq_dir = dataset_dir / "sequences" / seq_name
+    pcd_dir = seq_dir / "lidar"
+    odom_path = seq_dir / "lidar_odom.npy"
+    imagesets_dir = dataset_dir / "ImageSets"
+
+    pcd_dir.mkdir(parents=True, exist_ok=True)
+    imagesets_dir.mkdir(parents=True, exist_ok=True)
+
+    # Idempotence check
+    existing_pcds = sorted(pcd_dir.glob("*.pcd"))
+    odom_ok = odom_path.is_file() and np.load(str(odom_path)).shape == (n, 4, 4)
+    if not force and len(existing_pcds) == n and odom_ok:
+        print(f"[ms3d_data] {seq_name}: already converted ({n} frames)")
+    else:
+        # Write per-frame .pcd files
+        print(f"[ms3d_data] {seq_name}: converting {n} frames -> {pcd_dir}")
+        for i in range(n):
+            sample = seq.get(i)
+            out_pcd = pcd_dir / f"{sample.frame_id}.pcd"
+            if not force and out_pcd.is_file():
+                continue
+            xyzi = _boreas_bin_to_xyzi(sample.lidar_path)
+            _write_pcd_ascii(out_pcd, xyzi)
+            if (i + 1) % 100 == 0:
+                print(f"  [{i+1}/{n}]")
+
+        # Build (N, 4, 4) T_world_lidar from cached poses on the sequence
+        poses = np.zeros((n, 4, 4), dtype=np.float32)
+        missing = 0
+        for i in range(n):
+            ts = seq._lidar_ts[i]
+            T = seq.get_pose(ts)
+            if T is None:
+                # MS3D++ assumes pose every frame; fall back to identity but warn.
+                poses[i] = np.eye(4, dtype=np.float32)
+                missing += 1
+            else:
+                poses[i] = T.astype(np.float32)
+        if missing:
+            print(f"[ms3d_data] WARNING: {missing} frames missing pose, used identity")
+        np.save(str(odom_path), poses)
+        print(f"[ms3d_data] wrote {odom_path} shape={poses.shape}")
+
+    # ImageSets: list of sequence dirs
+    train_txt = imagesets_dir / "train.txt"
+    val_txt = imagesets_dir / "val.txt"
+    # Read existing then add seq_name idempotently
+    existing = set()
+    if train_txt.is_file():
+        existing = {ln.strip() for ln in open(train_txt) if ln.strip()}
+    existing.add(seq_name)
+    with open(train_txt, "w") as f:
+        for s in sorted(existing):
+            f.write(s + "\n")
+    if not val_txt.is_file():
+        val_txt.write_text("")
+    print(f"[ms3d_data] ImageSets/train.txt now lists: {sorted(existing)}")
+
+    # Per-sequence .pkl matching MS3D++'s create_infos schema. Avoids needing
+    # their pcdet importable just to write this.
+    pkl_path = seq_dir / f"{seq_name}.pkl"
+    if force or not pkl_path.is_file():
+        all_poses = np.load(str(odom_path))
+        seq_info = []
+        for i in range(n):
+            ts = seq._lidar_ts[i]
+            pcd_path = pcd_dir / f"{ts}.pcd"
+            frame_info = {
+                "frame_id": str(ts),
+                "timestamp": np.int64(ts),
+                "point_cloud": {
+                    "lidar_sequence": seq_name,
+                    "sample_idx": i,
+                    "num_features": 3,
+                },
+                "lidar_path": str(pcd_path),
+                "pose": all_poses[i].astype(np.float32),
+                "annos": {
+                    "name": np.array([], dtype=object),
+                    "gt_boxes_lidar": np.empty((0, 7), dtype=np.float32),
+                },
+            }
+            seq_info.append(frame_info)
+        with open(pkl_path, "wb") as f:
+            pickle.dump(seq_info, f)
+        print(f"[ms3d_data] wrote {pkl_path} with {len(seq_info)} frames")
+    else:
+        print(f"[ms3d_data] .pkl already exists at {pkl_path}")
+
+    return {
+        "dataset_dir": str(dataset_dir),
+        "sequence_dir": str(seq_dir),
+        "pcd_dir": str(pcd_dir),
+        "odom_path": str(odom_path),
+        "n_frames": n,
+        "sequence_name": seq_name,
+    }
+
+
+if __name__ == "__main__":
+    import argparse
+    p = argparse.ArgumentParser()
+    p.add_argument("--seq", required=True)
+    p.add_argument("--out", required=True)
+    p.add_argument("--dataset-name", default="boreas")
+    p.add_argument("--max-frames", type=int, default=None)
+    p.add_argument("--force", action="store_true")
+    args = p.parse_args()
+    info = convert_boreas_to_ms3d(
+        seq_root=args.seq,
+        out_root=args.out,
+        dataset_name=args.dataset_name,
+        max_frames=args.max_frames,
+        force=args.force,
+    )
+    print(info)

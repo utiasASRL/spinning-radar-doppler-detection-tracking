@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=61", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lidar_gt"
+version = "0.1.0"
+description = "Offline LiDAR 3D detection + visualization pipeline. Treats mmdetection3d as a third-party library."
+requires-python = ">=3.8"
+dependencies = [
+    "numpy",
+    "matplotlib",
+    "pyyaml",
+    "opencv-python",
+    "tqdm",
+]
+
+[project.scripts]
+boreas-run = "scripts.boreas_run:main"
+kitti-run = "scripts.kitti_run:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["lidar_gt*"]
