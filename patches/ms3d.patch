@@ -68,10 +68,10 @@ index 64675ab..8d66d6c 100644
  MAX_SWEEPS: 4
  
 diff --git a/tools/cfgs/target_custom/label_generation/round1/cfgs/ensemble_detections.txt b/tools/cfgs/target_custom/label_generation/round1/cfgs/ensemble_detections.txt
-index 1f5c960..db7dae3 100644
+index 1f5c960..6a4d8a7 100644
 --- a/tools/cfgs/target_custom/label_generation/round1/cfgs/ensemble_detections.txt
 +++ b/tools/cfgs/target_custom/label_generation/round1/cfgs/ensemble_detections.txt
-@@ -1,36 +1,30 @@
+@@ -1,36 +1,36 @@
 -/MS3D/output/model_zoo/lyft_pretrained/cfgs/lyft_voxel_rcnn_centerhead_3f_xyzt_allcls/default/eval/epoch_3/val/lyft3xyzt_custom4xyzt_rwf_rwr/result.pkl,1,1,1
 -/MS3D/output/model_zoo/lyft_pretrained/cfgs/lyft_voxel_rcnn_centerhead_3f_xyzt_allcls/default/eval/epoch_3/val/lyft3xyzt_custom4xyzt_notta/result.pkl,1,1,1
 -/MS3D/output/model_zoo/lyft_pretrained/cfgs/lyft_voxel_rcnn_centerhead_3f_xyzt_allcls/default/eval/epoch_3/val/lyft3xyzt_custom2xyzt_rwf_rwr/result.pkl,1,1,1
@@ -109,18 +109,18 @@ index 1f5c960..db7dae3 100644
 -/MS3D/output/model_zoo/waymo_pretrained/cfgs/waymo_voxel_rcnn_anchorhead_4f_xyzt_allcls/default/eval/epoch_4/val/waymo4xyzt_custom1xyzt_rwf_rwr/result.pkl,1,1,1
 -/MS3D/output/model_zoo/waymo_pretrained/cfgs/waymo_voxel_rcnn_anchorhead_4f_xyzt_allcls/default/eval/epoch_4/val/waymo4xyzt_custom1xyzt_notta/result.pkl,1,1,1
 \ No newline at end of file
-+/home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/output/model_zoo/lyft_pretrained/cfgs/lyft_voxel_rcnn_anchorhead_3f_xyzt_allcls/default/eval/epoch_3/val/lyft3xyzt_custom1xyzt_notta/result.pkl,1,1,1
-+/home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/output/model_zoo/lyft_pretrained/cfgs/lyft_voxel_rcnn_anchorhead_3f_xyzt_allcls/default/eval/epoch_3/val/lyft3xyzt_custom1xyzt_rwf_rwr/result.pkl,1,1,1
-+/home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/output/model_zoo/lyft_pretrained/cfgs/lyft_voxel_rcnn_anchorhead_3f_xyzt_allcls/default/eval/epoch_3/val/lyft3xyzt_custom2xyzt_notta/result.pkl,1,1,1
-+/home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/output/model_zoo/lyft_pretrained/cfgs/lyft_voxel_rcnn_anchorhead_3f_xyzt_allcls/default/eval/epoch_3/val/lyft3xyzt_custom2xyzt_rwf_rwr/result.pkl,1,1,1
-+/home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/output/model_zoo/lyft_pretrained/cfgs/lyft_voxel_rcnn_anchorhead_3f_xyzt_allcls/default/eval/epoch_3/val/lyft3xyzt_custom4xyzt_notta/result.pkl,1,1,1
-+/home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/output/model_zoo/lyft_pretrained/cfgs/lyft_voxel_rcnn_anchorhead_3f_xyzt_allcls/default/eval/epoch_3/val/lyft3xyzt_custom4xyzt_rwf_rwr/result.pkl,1,1,1
-+/home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/output/model_zoo/lyft_pretrained/cfgs/lyft_voxel_rcnn_centerhead_3f_xyzt_allcls/default/eval/epoch_3/val/lyft3xyzt_custom1xyzt_notta/result.pkl,1,1,1
-+/home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/output/model_zoo/lyft_pretrained/cfgs/lyft_voxel_rcnn_centerhead_3f_xyzt_allcls/default/eval/epoch_3/val/lyft3xyzt_custom1xyzt_rwf_rwr/result.pkl,1,1,1
-+/home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/output/model_zoo/lyft_pretrained/cfgs/lyft_voxel_rcnn_centerhead_3f_xyzt_allcls/default/eval/epoch_3/val/lyft3xyzt_custom2xyzt_notta/result.pkl,1,1,1
-+/home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/output/model_zoo/lyft_pretrained/cfgs/lyft_voxel_rcnn_centerhead_3f_xyzt_allcls/default/eval/epoch_3/val/lyft3xyzt_custom2xyzt_rwf_rwr/result.pkl,1,1,1
-+/home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/output/model_zoo/lyft_pretrained/cfgs/lyft_voxel_rcnn_centerhead_3f_xyzt_allcls/default/eval/epoch_3/val/lyft3xyzt_custom4xyzt_notta/result.pkl,1,1,1
-+/home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/output/model_zoo/lyft_pretrained/cfgs/lyft_voxel_rcnn_centerhead_3f_xyzt_allcls/default/eval/epoch_3/val/lyft3xyzt_custom4xyzt_rwf_rwr/result.pkl,1,1,1
++/home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/output/model_zoo/lyft_pretrained/cfgs/lyft_voxel_rcnn_anchorhead_3f_xyzt_allcls/default/eval/epoch_3/val/lyft3xyzt_custom1xyzt_notta/result.pkl,2,2,2
++/home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/output/model_zoo/lyft_pretrained/cfgs/lyft_voxel_rcnn_anchorhead_3f_xyzt_allcls/default/eval/epoch_3/val/lyft3xyzt_custom1xyzt_rwf_rwr/result.pkl,2,2,2
++/home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/output/model_zoo/lyft_pretrained/cfgs/lyft_voxel_rcnn_anchorhead_3f_xyzt_allcls/default/eval/epoch_3/val/lyft3xyzt_custom2xyzt_notta/result.pkl,2,2,2
++/home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/output/model_zoo/lyft_pretrained/cfgs/lyft_voxel_rcnn_anchorhead_3f_xyzt_allcls/default/eval/epoch_3/val/lyft3xyzt_custom2xyzt_rwf_rwr/result.pkl,2,2,2
++/home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/output/model_zoo/lyft_pretrained/cfgs/lyft_voxel_rcnn_anchorhead_3f_xyzt_allcls/default/eval/epoch_3/val/lyft3xyzt_custom4xyzt_notta/result.pkl,2,2,2
++/home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/output/model_zoo/lyft_pretrained/cfgs/lyft_voxel_rcnn_anchorhead_3f_xyzt_allcls/default/eval/epoch_3/val/lyft3xyzt_custom4xyzt_rwf_rwr/result.pkl,2,2,2
++/home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/output/model_zoo/lyft_pretrained/cfgs/lyft_voxel_rcnn_centerhead_3f_xyzt_allcls/default/eval/epoch_3/val/lyft3xyzt_custom1xyzt_notta/result.pkl,2,2,2
++/home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/output/model_zoo/lyft_pretrained/cfgs/lyft_voxel_rcnn_centerhead_3f_xyzt_allcls/default/eval/epoch_3/val/lyft3xyzt_custom1xyzt_rwf_rwr/result.pkl,2,2,2
++/home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/output/model_zoo/lyft_pretrained/cfgs/lyft_voxel_rcnn_centerhead_3f_xyzt_allcls/default/eval/epoch_3/val/lyft3xyzt_custom2xyzt_notta/result.pkl,2,2,2
++/home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/output/model_zoo/lyft_pretrained/cfgs/lyft_voxel_rcnn_centerhead_3f_xyzt_allcls/default/eval/epoch_3/val/lyft3xyzt_custom2xyzt_rwf_rwr/result.pkl,2,2,2
++/home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/output/model_zoo/lyft_pretrained/cfgs/lyft_voxel_rcnn_centerhead_3f_xyzt_allcls/default/eval/epoch_3/val/lyft3xyzt_custom4xyzt_notta/result.pkl,2,2,2
++/home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/output/model_zoo/lyft_pretrained/cfgs/lyft_voxel_rcnn_centerhead_3f_xyzt_allcls/default/eval/epoch_3/val/lyft3xyzt_custom4xyzt_rwf_rwr/result.pkl,2,2,2
 +/home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/output/model_zoo/nuscenes_pretrained/cfgs/nuscenes_voxel_rcnn_anchorhead_10f_xyzt_allcls/default/eval/epoch_10/val/nuscenes10xyzt_custom1xyzt_notta/result.pkl,1,1,1
 +/home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/output/model_zoo/nuscenes_pretrained/cfgs/nuscenes_voxel_rcnn_anchorhead_10f_xyzt_allcls/default/eval/epoch_10/val/nuscenes10xyzt_custom1xyzt_rwf_rwr/result.pkl,1,1,1
 +/home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/output/model_zoo/nuscenes_pretrained/cfgs/nuscenes_voxel_rcnn_anchorhead_10f_xyzt_allcls/default/eval/epoch_10/val/nuscenes10xyzt_custom2xyzt_notta/result.pkl,1,1,1
@@ -133,23 +133,29 @@ index 1f5c960..db7dae3 100644
 +/home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/output/model_zoo/nuscenes_pretrained/cfgs/nuscenes_voxel_rcnn_centerhead_10f_xyzt_allcls/default/eval/epoch_10/val/nuscenes10xyzt_custom2xyzt_rwf_rwr/result.pkl,1,1,1
 +/home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/output/model_zoo/nuscenes_pretrained/cfgs/nuscenes_voxel_rcnn_centerhead_10f_xyzt_allcls/default/eval/epoch_10/val/nuscenes10xyzt_custom4xyzt_notta/result.pkl,1,1,1
 +/home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/output/model_zoo/nuscenes_pretrained/cfgs/nuscenes_voxel_rcnn_centerhead_10f_xyzt_allcls/default/eval/epoch_10/val/nuscenes10xyzt_custom4xyzt_rwf_rwr/result.pkl,1,1,1
-+/raid/exi/ms3d_workdir/external_dets/pp_waymo_tta/pointpillars_waymo_d5_car__sweeps1_notta.pkl,1,1,1
-+/raid/exi/ms3d_workdir/external_dets/pp_waymo_tta/pointpillars_waymo_d5_car__sweeps1_rwf_rwr.pkl,1,1,1
-+/raid/exi/ms3d_workdir/external_dets/pp_waymo_tta/pointpillars_waymo_d5_car__sweeps2_notta.pkl,1,1,1
-+/raid/exi/ms3d_workdir/external_dets/pp_waymo_tta/pointpillars_waymo_d5_car__sweeps2_rwf_rwr.pkl,1,1,1
-+/raid/exi/ms3d_workdir/external_dets/pp_waymo_tta/pointpillars_waymo_d5_car__sweeps4_notta.pkl,1,1,1
-+/raid/exi/ms3d_workdir/external_dets/pp_waymo_tta/pointpillars_waymo_d5_car__sweeps4_rwf_rwr.pkl,1,1,1
++/home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/output/model_zoo/waymo_pretrained/cfgs/waymo_voxel_rcnn_anchorhead_4f_xyzt_allcls/default/eval/epoch_4/val/waymo4xyzt_custom1xyzt_notta/result.pkl,3,3,3
++/home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/output/model_zoo/waymo_pretrained/cfgs/waymo_voxel_rcnn_anchorhead_4f_xyzt_allcls/default/eval/epoch_4/val/waymo4xyzt_custom1xyzt_rwf_rwr/result.pkl,3,3,3
++/home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/output/model_zoo/waymo_pretrained/cfgs/waymo_voxel_rcnn_anchorhead_4f_xyzt_allcls/default/eval/epoch_4/val/waymo4xyzt_custom2xyzt_notta/result.pkl,3,3,3
++/home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/output/model_zoo/waymo_pretrained/cfgs/waymo_voxel_rcnn_anchorhead_4f_xyzt_allcls/default/eval/epoch_4/val/waymo4xyzt_custom2xyzt_rwf_rwr/result.pkl,3,3,3
++/home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/output/model_zoo/waymo_pretrained/cfgs/waymo_voxel_rcnn_anchorhead_4f_xyzt_allcls/default/eval/epoch_4/val/waymo4xyzt_custom4xyzt_notta/result.pkl,3,3,3
++/home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/output/model_zoo/waymo_pretrained/cfgs/waymo_voxel_rcnn_anchorhead_4f_xyzt_allcls/default/eval/epoch_4/val/waymo4xyzt_custom4xyzt_rwf_rwr/result.pkl,3,3,3
++/home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/output/model_zoo/waymo_pretrained/cfgs/waymo_voxel_rcnn_centerhead_4f_xyzt_allcls/default/eval/epoch_4/val/waymo4xyzt_custom1xyzt_notta/result.pkl,3,3,3
++/home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/output/model_zoo/waymo_pretrained/cfgs/waymo_voxel_rcnn_centerhead_4f_xyzt_allcls/default/eval/epoch_4/val/waymo4xyzt_custom1xyzt_rwf_rwr/result.pkl,3,3,3
++/home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/output/model_zoo/waymo_pretrained/cfgs/waymo_voxel_rcnn_centerhead_4f_xyzt_allcls/default/eval/epoch_4/val/waymo4xyzt_custom2xyzt_notta/result.pkl,3,3,3
++/home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/output/model_zoo/waymo_pretrained/cfgs/waymo_voxel_rcnn_centerhead_4f_xyzt_allcls/default/eval/epoch_4/val/waymo4xyzt_custom2xyzt_rwf_rwr/result.pkl,3,3,3
++/home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/output/model_zoo/waymo_pretrained/cfgs/waymo_voxel_rcnn_centerhead_4f_xyzt_allcls/default/eval/epoch_4/val/waymo4xyzt_custom4xyzt_notta/result.pkl,3,3,3
++/home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/output/model_zoo/waymo_pretrained/cfgs/waymo_voxel_rcnn_centerhead_4f_xyzt_allcls/default/eval/epoch_4/val/waymo4xyzt_custom4xyzt_rwf_rwr/result.pkl,3,3,3
 diff --git a/tools/cfgs/target_custom/label_generation/round1/cfgs/ps_config.yaml b/tools/cfgs/target_custom/label_generation/round1/cfgs/ps_config.yaml
-index 2a39251..aa6e9c2 100644
+index 2a39251..9094ea1 100644
 --- a/tools/cfgs/target_custom/label_generation/round1/cfgs/ps_config.yaml
 +++ b/tools/cfgs/target_custom/label_generation/round1/cfgs/ps_config.yaml
 @@ -1,13 +1,13 @@
 -DETS_TXT: /MS3D/tools/cfgs/target_custom/label_generation/round1/cfgs/ensemble_detections.txt
 -SAVE_DIR: /MS3D/tools/cfgs/target_custom/label_generation/round1/ps_labels
 -DATA_CONFIG_PATH: /MS3D/tools/cfgs/dataset_configs/custom_dataset_da.yaml
-+DETS_TXT: /home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/tools/cfgs/target_custom/label_generation/round1/cfgs/ensemble_detections.txt
-+SAVE_DIR: /home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/tools/cfgs/target_custom/label_generation/round1/ps_labels
-+DATA_CONFIG_PATH: /home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/tools/cfgs/dataset_configs/custom_dataset_da.yaml
++DETS_TXT: /home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/tools/cfgs/target_custom/label_generation/round1/cfgs/ensemble_detections.txt
++SAVE_DIR: /home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/tools/cfgs/target_custom/label_generation/round1/ps_labels
++DATA_CONFIG_PATH: /home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/tools/cfgs/dataset_configs/custom_dataset_da.yaml
  
  PS_SCORE_TH: # veh,ped,cyc
 -  POS_TH: [0.7,0.6,0.5]
@@ -173,6 +179,50 @@ index 2a39251..aa6e9c2 100644
          ASSO: giou
          ASSO_TH: 1.0
      REDUNDANCY:
+diff --git a/tools/cfgs/target_custom/label_generation/round1/scripts/generate_ensemble_preds.sh b/tools/cfgs/target_custom/label_generation/round1/scripts/generate_ensemble_preds.sh
+index 65e94e0..69cd4cc 100644
+--- a/tools/cfgs/target_custom/label_generation/round1/scripts/generate_ensemble_preds.sh
++++ b/tools/cfgs/target_custom/label_generation/round1/scripts/generate_ensemble_preds.sh
+@@ -1,9 +1,9 @@
+ #!/bin/bash
+ 
+ # We set sweeps based on the assumption that your lidar data is at 10Hz
+-bash /MS3D/tools/cfgs/target_custom/label_generation/round1/scripts/pretrained/lyft_pt_dets_vx_a.sh
+-bash /MS3D/tools/cfgs/target_custom/label_generation/round1/scripts/pretrained/lyft_pt_dets_vx_c.sh
+-bash /MS3D/tools/cfgs/target_custom/label_generation/round1/scripts/pretrained/nusc_pt_dets_vx_a.sh
+-bash /MS3D/tools/cfgs/target_custom/label_generation/round1/scripts/pretrained/nusc_pt_dets_vx_c.sh
+-bash /MS3D/tools/cfgs/target_custom/label_generation/round1/scripts/pretrained/waymo_pt_dets_vx_a.sh
+-bash /MS3D/tools/cfgs/target_custom/label_generation/round1/scripts/pretrained/waymo_pt_dets_vx_c.sh
+\ No newline at end of file
++bash /home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/tools/cfgs/target_custom/label_generation/round1/scripts/pretrained/lyft_pt_dets_vx_a.sh
++bash /home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/tools/cfgs/target_custom/label_generation/round1/scripts/pretrained/lyft_pt_dets_vx_c.sh
++bash /home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/tools/cfgs/target_custom/label_generation/round1/scripts/pretrained/nusc_pt_dets_vx_a.sh
++bash /home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/tools/cfgs/target_custom/label_generation/round1/scripts/pretrained/nusc_pt_dets_vx_c.sh
++bash /home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/tools/cfgs/target_custom/label_generation/round1/scripts/pretrained/waymo_pt_dets_vx_a.sh
++bash /home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/tools/cfgs/target_custom/label_generation/round1/scripts/pretrained/waymo_pt_dets_vx_c.sh
+\ No newline at end of file
+diff --git a/tools/cfgs/target_custom/label_generation/round1/scripts/run_ms3d.sh b/tools/cfgs/target_custom/label_generation/round1/scripts/run_ms3d.sh
+index 285385f..b375903 100644
+--- a/tools/cfgs/target_custom/label_generation/round1/scripts/run_ms3d.sh
++++ b/tools/cfgs/target_custom/label_generation/round1/scripts/run_ms3d.sh
+@@ -1,10 +1,10 @@
+ #!/bin/bash
+ 
+-python ensemble_kbf.py --ps_cfg /MS3D/tools/cfgs/target_custom/label_generation/round1/cfgs/ps_config.yaml
++python ensemble_kbf.py --ps_cfg /home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/tools/cfgs/target_custom/label_generation/round1/cfgs/ps_config.yaml
+ 
+ # --- It often helps to stop here and analyse the ensemble_kbf output pkl first to properly set pos_th and trk scores ----
+ 
+-python generate_tracks.py --ps_cfg /MS3D/tools/cfgs/target_custom/label_generation/round1/cfgs/ps_config.yaml --cls_id 1
+-python generate_tracks.py --ps_cfg /MS3D/tools/cfgs/target_custom/label_generation/round1/cfgs/ps_config.yaml --cls_id 1 --static_veh
+-python generate_tracks.py --ps_cfg /MS3D/tools/cfgs/target_custom/label_generation/round1/cfgs/ps_config.yaml --cls_id 2
+-python temporal_refinement.py --ps_cfg /MS3D/tools/cfgs/target_custom/label_generation/round1/cfgs/ps_config.yaml 
+\ No newline at end of file
++python generate_tracks.py --ps_cfg /home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/tools/cfgs/target_custom/label_generation/round1/cfgs/ps_config.yaml --cls_id 1
++python generate_tracks.py --ps_cfg /home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/tools/cfgs/target_custom/label_generation/round1/cfgs/ps_config.yaml --cls_id 1 --static_veh
++python generate_tracks.py --ps_cfg /home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/tools/cfgs/target_custom/label_generation/round1/cfgs/ps_config.yaml --cls_id 2
++python temporal_refinement.py --ps_cfg /home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/tools/cfgs/target_custom/label_generation/round1/cfgs/ps_config.yaml 
+\ No newline at end of file
 diff --git a/tools/cfgs/target_custom/label_generation/round2/cfgs/ps_config.yaml b/tools/cfgs/target_custom/label_generation/round2/cfgs/ps_config.yaml
 index 2a01f73..24abd25 100644
 --- a/tools/cfgs/target_custom/label_generation/round2/cfgs/ps_config.yaml
