@@ -269,15 +269,24 @@ class MS3DPlusDetector(Detector):
                     class_names.append("unknown")
 
             # Match each box to a track id via xy-NN against the track lookup.
+            # Boxes that don't match any track within the gate get a synthetic
+            # per-frame ID (UNTRACKED_BASE + n) instead of -1, so the display
+            # label never reads "-1" for boxes that the trainer will still use.
+            UNTRACKED_BASE = 10_000_000
             cands = track_lookup.get(str(frame_id), [])
             tids: List[int] = []
+            untracked_counter = 0
             for b in boxes:
-                best_id, best_d = -1, 3.5
+                best_id, best_d = None, 3.5
                 for tid, (tx, ty) in cands:
                     d = float(np.hypot(b[0] - tx, b[1] - ty))
                     if d < best_d:
                         best_d = d; best_id = int(tid)
-                tids.append(best_id)
+                if best_id is None:
+                    tids.append(UNTRACKED_BASE + untracked_counter)
+                    untracked_counter += 1
+                else:
+                    tids.append(best_id)
 
             # Ego post-filter: drop boxes whose center is inside the ego footprint.
             keep = np.array([
@@ -321,7 +330,20 @@ class MS3DPlusDetector(Detector):
         seq_info = pickle.load(open(seq_pkl, "rb"))
         fid_to_pose = {str(s["frame_id"]): poses[s["point_cloud"]["sample_idx"]] for s in seq_info}
 
-        for fname in ("tracks_world_veh_all.pkl", "tracks_world_ped.pkl"):
+        # Three track files to consume:
+        #  - tracks_world_veh_all.pkl    : dynamic-config SimpleTrack (raw KF).
+        #  - tracks_world_veh_static.pkl : static-config SimpleTrack tracks; after
+        #    temporal_refinement these dicts carry `frameid_to_propboxes`, the
+        #    rolling-KDE + gap-propagated box per frame. update_ps reads this
+        #    for static cars, so we must too — otherwise our xy-NN bridge finds
+        #    nothing for static vehicles and they get UNTRACKED IDs.
+        #  - tracks_world_ped.pkl       : pedestrian tracks.
+        sources = [
+            ("tracks_world_veh_all.pkl",    ("frameid_to_box",)),
+            ("tracks_world_veh_static.pkl", ("frameid_to_propboxes", "frameid_to_rollingkde", "frameid_to_box")),
+            ("tracks_world_ped.pkl",        ("frameid_to_box",)),
+        ]
+        for fname, frame_keys in sources:
             fpath = ps_labels_dir / fname
             if not fpath.is_file():
                 continue
@@ -330,11 +352,20 @@ class MS3DPlusDetector(Detector):
             except Exception:
                 continue
             for tid, t in tracks.items():
-                frame_ids = t.get("frame_id", []) if isinstance(t, dict) else []
-                boxes_w = t.get("boxes", []) if isinstance(t, dict) else []
-                for fid, wbox in zip(frame_ids, boxes_w):
+                if not isinstance(t, dict):
+                    continue
+                f2b = None
+                for k in frame_keys:
+                    if k in t and len(t[k]) > 0:
+                        f2b = t[k]
+                        break
+                if f2b is not None:
+                    items = f2b.items()
+                else:
+                    items = zip(t.get("frame_id", []), t.get("boxes", []))
+                for fid, wbox in items:
                     T = fid_to_pose.get(str(fid))
-                    if T is None or len(wbox) < 3:
+                    if T is None or wbox is None or len(wbox) < 3:
                         continue
                     T_inv = np.linalg.inv(T)
                     wpt = np.array([wbox[0], wbox[1], wbox[2], 1.0], dtype=np.float64)
