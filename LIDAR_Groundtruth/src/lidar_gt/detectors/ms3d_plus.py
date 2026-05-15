@@ -68,6 +68,7 @@ class MS3DPlusDetector(Detector):
         dataset_name: str = "boreas",
         target_cfg_dir: str = "tools/cfgs/target_custom/label_generation/round1",
         skip_existing: bool = True,
+        final_pkl_override: str | Path | None = None,
     ):
         self.spec = spec
         self.ms3d_root = Path(ms3d_root).resolve()
@@ -76,6 +77,9 @@ class MS3DPlusDetector(Detector):
         self.dataset_name = dataset_name
         self.target_cfg_dir = target_cfg_dir
         self.skip_existing = skip_existing
+        # When set, load pseudo-labels directly from this pkl instead of
+        # re-running the MS3D++ pipeline (used for ablation experiments).
+        self.final_pkl_override = Path(final_pkl_override).resolve() if final_pkl_override else None
         self._cache: Dict[str, Detections] = {}
         self._warmed = False
 
@@ -146,6 +150,8 @@ class MS3DPlusDetector(Detector):
         )
 
     def _final_pkl_path(self) -> Path:
+        if self.final_pkl_override is not None:
+            return self.final_pkl_override
         return (self.ms3d_root / self.target_cfg_dir / "ps_labels" / "final_ps_dict.pkl")
 
     # SHIFT_COOR applied during inference shifts points by +[0,0,2], so output

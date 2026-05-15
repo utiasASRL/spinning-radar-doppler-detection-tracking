@@ -67,6 +67,7 @@ def convert_boreas_to_ms3d(
     dataset_name: str = "boreas",
     sequence_name: Optional[str] = None,
     max_frames: Optional[int] = None,
+    start_frame: int = 0,
     force: bool = False,
 ) -> dict:
     """Materialize MS3D++ custom_dataset layout for one Boreas sequence.
@@ -77,7 +78,8 @@ def convert_boreas_to_ms3d(
         dataset_name: folder name; passed to MS3D++ as the dataset directory
         sequence_name: name of this sequence inside the dataset. Defaults to
             the Boreas folder basename.
-        max_frames: optional cap (for quick tests)
+        max_frames: optional cap (for quick tests). Length of the slice.
+        start_frame: 0-based index of the first Boreas frame to include.
         force: if True, re-convert even if outputs already exist
 
     Returns:
@@ -85,7 +87,9 @@ def convert_boreas_to_ms3d(
     """
     seq = BoreasSequence(seq_root)
     n_total = len(seq)
-    n = min(n_total, max_frames) if max_frames else n_total
+    start = max(0, int(start_frame))
+    end = n_total if max_frames is None else min(n_total, start + int(max_frames))
+    n = end - start
 
     dataset_dir = Path(out_root) / dataset_name
     seq_name = sequence_name or Path(seq_root).name
@@ -103,30 +107,32 @@ def convert_boreas_to_ms3d(
     if not force and len(existing_pcds) == n and odom_ok:
         print(f"[ms3d_data] {seq_name}: already converted ({n} frames)")
     else:
-        # Write per-frame .pcd files
-        print(f"[ms3d_data] {seq_name}: converting {n} frames -> {pcd_dir}")
-        for i in range(n):
+        # Write per-frame .pcd files (boreas frames [start, end))
+        print(f"[ms3d_data] {seq_name}: converting boreas frames [{start},{end}) -> {pcd_dir}")
+        for j in range(n):
+            i = start + j
             sample = seq.get(i)
             out_pcd = pcd_dir / f"{sample.frame_id}.pcd"
             if not force and out_pcd.is_file():
                 continue
             xyzi = _boreas_bin_to_xyzi(sample.lidar_path)
             _write_pcd_ascii(out_pcd, xyzi)
-            if (i + 1) % 100 == 0:
-                print(f"  [{i+1}/{n}]")
+            if (j + 1) % 100 == 0:
+                print(f"  [{j+1}/{n}]")
 
         # Build (N, 4, 4) T_world_lidar from cached poses on the sequence
+        # (for the [start, end) slice — local index j maps to global Boreas i = start+j)
         poses = np.zeros((n, 4, 4), dtype=np.float32)
         missing = 0
-        for i in range(n):
+        for j in range(n):
+            i = start + j
             ts = seq._lidar_ts[i]
             T = seq.get_pose(ts)
             if T is None:
-                # MS3D++ assumes pose every frame; fall back to identity but warn.
-                poses[i] = np.eye(4, dtype=np.float32)
+                poses[j] = np.eye(4, dtype=np.float32)
                 missing += 1
             else:
-                poses[i] = T.astype(np.float32)
+                poses[j] = T.astype(np.float32)
         if missing:
             print(f"[ms3d_data] WARNING: {missing} frames missing pose, used identity")
         np.save(str(odom_path), poses)
@@ -153,7 +159,8 @@ def convert_boreas_to_ms3d(
     if force or not pkl_path.is_file():
         all_poses = np.load(str(odom_path))
         seq_info = []
-        for i in range(n):
+        for j in range(n):
+            i = start + j
             ts = seq._lidar_ts[i]
             pcd_path = pcd_dir / f"{ts}.pcd"
             frame_info = {
@@ -161,11 +168,11 @@ def convert_boreas_to_ms3d(
                 "timestamp": np.int64(ts),
                 "point_cloud": {
                     "lidar_sequence": seq_name,
-                    "sample_idx": i,
+                    "sample_idx": j,
                     "num_features": 3,
                 },
                 "lidar_path": str(pcd_path),
-                "pose": all_poses[i].astype(np.float32),
+                "pose": all_poses[j].astype(np.float32),
                 "annos": {
                     "name": np.array([], dtype=object),
                     "gt_boxes_lidar": np.empty((0, 7), dtype=np.float32),
@@ -195,6 +202,7 @@ if __name__ == "__main__":
     p.add_argument("--out", required=True)
     p.add_argument("--dataset-name", default="boreas")
     p.add_argument("--max-frames", type=int, default=None)
+    p.add_argument("--start-frame", type=int, default=0)
     p.add_argument("--force", action="store_true")
     args = p.parse_args()
     info = convert_boreas_to_ms3d(
@@ -202,6 +210,7 @@ if __name__ == "__main__":
         out_root=args.out,
         dataset_name=args.dataset_name,
         max_frames=args.max_frames,
+        start_frame=args.start_frame,
         force=args.force,
     )
     print(info)

@@ -106,6 +106,7 @@ def main():
     p.add_argument("--model", required=True, help="Registry name (e.g. pointpillars_waymo_d5_car)")
     p.add_argument("--out-dir", required=True)
     p.add_argument("--max-frames", type=int, default=None)
+    p.add_argument("--start-frame", type=int, default=0)
     p.add_argument("--sweeps", type=int, nargs="+", default=[1, 2, 4])
     p.add_argument("--mmdet3d-root", type=str,
                    default="/home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/mmdetection3d")
@@ -124,7 +125,9 @@ def main():
     )
 
     n_total = len(seq)
-    n = min(n_total, args.max_frames) if args.max_frames else n_total
+    start = max(0, int(args.start_frame))
+    end = n_total if args.max_frames is None else min(n_total, start + int(args.max_frames))
+    n = end - start
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -137,10 +140,11 @@ def main():
     target_dim = spec.load_dim
     pcd_range = spec.point_cloud_range or (-54.0, -54.0, -5.0, 54.0, 54.0, 3.0)
 
-    for i in range(n):
+    for j in range(n):
+        i = start + j
         sample = seq.get(i)
-        if (i + 1) % 20 == 0:
-            print(f"  frame {i+1}/{n}")
+        if (j + 1) % 20 == 0:
+            print(f"  frame {j+1}/{n}")
         for sweeps in args.sweeps:
             # Load accumulated sweeps (or single sweep)
             if sweeps > 1 and seq.has_poses():

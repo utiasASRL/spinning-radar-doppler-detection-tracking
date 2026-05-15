@@ -54,6 +54,7 @@ def stage_detect(
     score_thr: float,
     max_frames: Optional[int] = None,
     skip_existing: bool = True,
+    start_frame: int = 0,
 ) -> None:
     spec = registry_get(detector.name)
     dirs = _per_model_dirs(out_root, detector.name)
@@ -63,7 +64,8 @@ def stage_detect(
     if hasattr(detector, "warmup"):
         detector.warmup(sequence, max_frames=max_frames)
 
-    indices = range(min(len(sequence), max_frames) if max_frames else len(sequence))
+    end = min(len(sequence), start_frame + max_frames) if max_frames else len(sequence)
+    indices = range(max(0, start_frame), end)
     use_multi_sweep = spec.multi_sweep > 1 and sequence.has_poses()
     if spec.multi_sweep > 1 and not sequence.has_poses():
         print(f"[detect] {detector.name} wants multi_sweep={spec.multi_sweep} but "
@@ -107,12 +109,14 @@ def stage_render(
     target_height: int = 1024,
     score_thr: float = 0.0,
     max_frames: Optional[int] = None,
+    start_frame: int = 0,
 ) -> None:
     dirs = _per_model_dirs(out_root, model_name)
     tracker = tracker or IdentityTracker()
     tracker.reset()
 
-    indices = range(min(len(sequence), max_frames) if max_frames else len(sequence))
+    end = min(len(sequence), start_frame + max_frames) if max_frames else len(sequence)
+    indices = range(max(0, start_frame), end)
     for i in tqdm(list(indices), desc=f"render[{model_name}]"):
         frame = sequence.get(i)
         json_path = dirs["preds"] / f"{frame.frame_id}.json"

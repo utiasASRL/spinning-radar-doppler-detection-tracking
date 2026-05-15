@@ -58,6 +58,75 @@ MODELS: Dict[str, ModelSpec] = {
         multi_sweep=1,        # n/a for meta
     ),
 
+    # Ablation aliases of ms3d_plus — same meta-detector, different ensemble
+    # composition / weighting (see scripts/run_ensemble_experiments.py).
+    "ms3d_expA": ModelSpec(
+        name="ms3d_expA",
+        description="MS3D++ ablation A: 7 detectors (6 VoxelRCNN + PP-Waymo), weighted Waymo=3/Lyft=2/nuScenes=1/PP=3.",
+        config_path="", weights_url="", weights_filename="",
+        load_dim=4, use_dim=4,
+        classes_keep=frozenset({"car", "truck", "bus", "trailer", "construction_vehicle", "vehicle"}),
+        is_meta=True, multi_sweep=1,
+    ),
+    "ms3d_expB": ModelSpec(
+        name="ms3d_expB",
+        description="MS3D++ ablation B: 7 detectors (6 VoxelRCNN + PP-Waymo), all equal weight.",
+        config_path="", weights_url="", weights_filename="",
+        load_dim=4, use_dim=4,
+        classes_keep=frozenset({"car", "truck", "bus", "trailer", "construction_vehicle", "vehicle"}),
+        is_meta=True, multi_sweep=1,
+    ),
+    "ms3d_expC": ModelSpec(
+        name="ms3d_expC",
+        description="MS3D++ ablation C: 6 VoxelRCNN detectors (no PP), all equal weight.",
+        config_path="", weights_url="", weights_filename="",
+        load_dim=4, use_dim=4,
+        classes_keep=frozenset({"car", "truck", "bus", "trailer", "construction_vehicle", "vehicle"}),
+        is_meta=True, multi_sweep=1,
+    ),
+    "ms3d_expD": ModelSpec(
+        name="ms3d_expD",
+        description="MS3D++ ablation D: no Waymo VoxelRCNN; PP-Waymo=3, Lyft=2, nuScenes=1.",
+        config_path="", weights_url="", weights_filename="",
+        load_dim=4, use_dim=4,
+        classes_keep=frozenset({"car", "truck", "bus", "trailer", "construction_vehicle", "vehicle"}),
+        is_meta=True, multi_sweep=1,
+    ),
+
+    # Diagnostic ensembles for the 4-video sweep (Lyft + nuScenes + one swap source).
+    "ms3d_v1": ModelSpec(
+        name="ms3d_v1",
+        description="3-source ensemble (Lyft + nuScenes + Waymo PV-RCNN++) on Boreas frames 0-200.",
+        config_path="", weights_url="", weights_filename="",
+        load_dim=4, use_dim=4,
+        classes_keep=frozenset({"car", "truck", "bus", "trailer", "construction_vehicle", "vehicle"}),
+        is_meta=True, multi_sweep=1,
+    ),
+    "ms3d_v2": ModelSpec(
+        name="ms3d_v2",
+        description="3-source ensemble (Lyft + nuScenes + Waymo VoxelRCNN) on Boreas frames 200-400.",
+        config_path="", weights_url="", weights_filename="",
+        load_dim=4, use_dim=4,
+        classes_keep=frozenset({"car", "truck", "bus", "trailer", "construction_vehicle", "vehicle"}),
+        is_meta=True, multi_sweep=1,
+    ),
+    "ms3d_v3": ModelSpec(
+        name="ms3d_v3",
+        description="3-source ensemble (Lyft + nuScenes + Waymo PV-RCNN++) on Boreas frames 200-400.",
+        config_path="", weights_url="", weights_filename="",
+        load_dim=4, use_dim=4,
+        classes_keep=frozenset({"car", "truck", "bus", "trailer", "construction_vehicle", "vehicle"}),
+        is_meta=True, multi_sweep=1,
+    ),
+    "ms3d_v4": ModelSpec(
+        name="ms3d_v4",
+        description="3-source ensemble (Lyft + nuScenes + PointPillars-Waymo TTA) on Boreas frames 200-400.",
+        config_path="", weights_url="", weights_filename="",
+        load_dim=4, use_dim=4,
+        classes_keep=frozenset({"car", "truck", "bus", "trailer", "construction_vehicle", "vehicle"}),
+        is_meta=True, multi_sweep=1,
+    ),
+
 
     # ---- 360° / full-FOV options (best fit for Boreas geometry) ----
     "centerpoint_nus": ModelSpec(
