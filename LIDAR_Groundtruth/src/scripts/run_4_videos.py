@@ -185,10 +185,15 @@ def render_video(name: str, cfg: dict, score_thr: float = 0.5):
     model_alias = cfg["model_alias"]
     seq = BoreasSequence(SEQ_ROOT)
     out_root = Path(SEQ_ROOT) / "eric_viz_out"
+    # f200-range videos use the boreas_f200 workdir (poses + seq.pkl cover
+    # frames 200-399). The default 'boreas' workdir only covers 0-199, so
+    # without this override the track-id bridge fails to match any frame.
+    workdir_dataset = "boreas_f200" if cfg["frame_range"][0] == 200 else "boreas"
     detector = MS3DPlusDetector(
         spec=registry_get(model_alias),
         ms3d_root=MS3D_ROOT,
         workdir_root="/raid/exi/ms3d_workdir",
+        dataset_name=workdir_dataset,
         final_pkl_override=final_pkl,
     )
     detector.name = model_alias
