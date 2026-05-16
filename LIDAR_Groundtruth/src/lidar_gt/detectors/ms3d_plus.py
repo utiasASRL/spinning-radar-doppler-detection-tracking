@@ -338,12 +338,20 @@ class MS3DPlusDetector(Detector):
         #    for static cars, so we must too — otherwise our xy-NN bridge finds
         #    nothing for static vehicles and they get UNTRACKED IDs.
         #  - tracks_world_ped.pkl       : pedestrian tracks.
+        #
+        # SimpleTrack runs separately for each source and starts every track
+        # counter at 0 — so veh_all.3 / veh_static.3 / ped.3 are three different
+        # cars. To stop the displayed ID from flipping between sources for the
+        # same real car, we add a per-source offset to namespace the IDs.
+        VEH_ALL_OFFSET    = 0
+        VEH_STATIC_OFFSET = 1_000_000
+        PED_OFFSET        = 2_000_000
         sources = [
-            ("tracks_world_veh_all.pkl",    ("frameid_to_box",)),
-            ("tracks_world_veh_static.pkl", ("frameid_to_propboxes", "frameid_to_rollingkde", "frameid_to_box")),
-            ("tracks_world_ped.pkl",        ("frameid_to_box",)),
+            ("tracks_world_veh_all.pkl",    ("frameid_to_box",),                                                 VEH_ALL_OFFSET),
+            ("tracks_world_veh_static.pkl", ("frameid_to_propboxes", "frameid_to_rollingkde", "frameid_to_box"), VEH_STATIC_OFFSET),
+            ("tracks_world_ped.pkl",        ("frameid_to_box",),                                                 PED_OFFSET),
         ]
-        for fname, frame_keys in sources:
+        for fname, frame_keys, id_offset in sources:
             fpath = ps_labels_dir / fname
             if not fpath.is_file():
                 continue
@@ -370,7 +378,7 @@ class MS3DPlusDetector(Detector):
                     T_inv = np.linalg.inv(T)
                     wpt = np.array([wbox[0], wbox[1], wbox[2], 1.0], dtype=np.float64)
                     lpt = T_inv @ wpt
-                    out.setdefault(str(fid), []).append((int(tid), (float(lpt[0]), float(lpt[1]))))
+                    out.setdefault(str(fid), []).append((int(tid) + id_offset, (float(lpt[0]), float(lpt[1]))))
         return out
 
     def _make_subprocess_env(self) -> dict:
