@@ -72,7 +72,12 @@ def combine_refined(
     prm = prm[seq_name_prm]
 
     # Per-frame list of refined vehicle boxes
-    per_frame_boxes: Dict[str, List[Tuple[np.ndarray, float, int]]] = {}  # fid -> [(box7, score, obj_id), ...]
+    per_frame_boxes: Dict[str, List[Tuple[np.ndarray, float, int]]] = {}  # fid -> [(box7, score, sticky_id), ...]
+
+    # Sticky-ID remapping: DetZero/MS3D's raw obj_ids are large/namespaced numbers
+    # (veh_all <1M, veh_static 1M..2M, ped 2M..3M). For display we want simple
+    # sequential IDs 1, 2, 3, ... assigned in a stable order (sorted by raw id).
+    sticky_id_map: Dict[int, int] = {raw: i + 1 for i, raw in enumerate(sorted(prm.keys()))}
 
     n_objs_refined = 0
     n_box_refined = 0
@@ -80,6 +85,7 @@ def combine_refined(
         grm_obj = grm.get(obj_id)
         if grm_obj is None:
             continue
+        sticky_id = sticky_id_map[obj_id]
         n_objs_refined += 1
         # GRM boxes are list of (1, 7) arrays; PRM boxes are list of (7,) arrays
         grm_boxes = grm_obj["boxes_lidar"]
@@ -106,7 +112,7 @@ def combine_refined(
             fid = sidx_to_fid.get(frm_int)
             if fid is None:
                 continue
-            per_frame_boxes.setdefault(fid, []).append((box7, score, int(obj_id)))
+            per_frame_boxes.setdefault(fid, []).append((box7, score, sticky_id))
             n_box_refined += 1
 
     print(f"[detzero_to_ms3d] refined: {n_objs_refined} objects, {n_box_refined} box-frames")
@@ -122,14 +128,20 @@ def combine_refined(
         else:
             kept = orig_arr
 
-        # Append refined vehicle boxes
+        # Append refined vehicle boxes. Also build a per-frame track_ids list
+        # so the renderer can read IDs directly and skip the xy-NN bridge.
         refined = per_frame_boxes.get(str(fid), [])
+        # IDs for non-vehicle pass-through boxes: keep them as 0 (the renderer
+        # will treat 0 as "no sticky ID" and fall back to xy-NN for those).
+        kept_n = kept.shape[0]
+        track_ids_list: List[int] = [0] * kept_n
         if refined:
             refined_arr = np.zeros((len(refined), 9), dtype=np.float32)
-            for i, (box7, score, _oid) in enumerate(refined):
+            for i, (box7, score, sticky_id) in enumerate(refined):
                 refined_arr[i, :7] = box7
                 refined_arr[i, 7] = 1  # cls_id = Vehicle
                 refined_arr[i, 8] = score
+                track_ids_list.append(sticky_id)
             combined = np.vstack([kept, refined_arr]) if kept.size > 0 else refined_arr
         else:
             combined = kept
@@ -139,6 +151,7 @@ def combine_refined(
         n = combined.shape[0]
         new_entry["num_pts"] = np.zeros(n, dtype=np.int64)
         new_entry["memory_counter"] = np.zeros(n, dtype=np.int64)
+        new_entry["track_ids"] = np.array(track_ids_list, dtype=np.int64)
         out_dict[fid] = new_entry
 
     save_pkl(out_dict, out_pkl)

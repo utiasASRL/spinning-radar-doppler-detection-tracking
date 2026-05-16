@@ -240,7 +240,12 @@ class MS3DPlusDetector(Detector):
         """
         with open(pkl_path, "rb") as f:
             ps_dict = pickle.load(f)
-        track_lookup = self._build_track_lookup(pkl_path.parent, sequence_root)
+        # If the pkl already carries per-frame track_ids (e.g. written by the
+        # DetZero converter), skip the xy-NN bridge entirely — those IDs are
+        # authoritative and stable. Otherwise fall back to the bridge.
+        first_entry = next(iter(ps_dict.values()), {}) if ps_dict else {}
+        has_explicit_tids = isinstance(first_entry, dict) and ("track_ids" in first_entry)
+        track_lookup = {} if has_explicit_tids else self._build_track_lookup(pkl_path.parent, sequence_root)
 
         out: Dict[str, Detections] = {}
         for frame_id, entry in ps_dict.items():
@@ -249,6 +254,7 @@ class MS3DPlusDetector(Detector):
                 out[str(frame_id)] = self._empty_detections()
                 continue
             arr = np.asarray(arr, dtype=np.float32)
+            explicit_tids = entry.get("track_ids", None) if (has_explicit_tids and isinstance(entry, dict)) else None
             # MS3D++ uses negative class_id as a "static vehicle" marker
             # (same class, different track lifecycle). Treat as vehicle.
             class_raw = arr[:, 7] if arr.shape[1] > 7 else np.zeros(len(arr))
@@ -268,25 +274,27 @@ class MS3DPlusDetector(Detector):
                 else:
                     class_names.append("unknown")
 
-            # Match each box to a track id via xy-NN against the track lookup.
-            # Boxes that don't match any track within the gate get a synthetic
-            # per-frame ID (UNTRACKED_BASE + n) instead of -1, so the display
-            # label never reads "-1" for boxes that the trainer will still use.
-            UNTRACKED_BASE = 10_000_000
-            cands = track_lookup.get(str(frame_id), [])
-            tids: List[int] = []
-            untracked_counter = 0
-            for b in boxes:
-                best_id, best_d = None, 3.5
-                for tid, (tx, ty) in cands:
-                    d = float(np.hypot(b[0] - tx, b[1] - ty))
-                    if d < best_d:
-                        best_d = d; best_id = int(tid)
-                if best_id is None:
-                    tids.append(UNTRACKED_BASE + untracked_counter)
-                    untracked_counter += 1
-                else:
-                    tids.append(best_id)
+            # Track IDs: prefer explicit per-frame IDs from the pkl (DetZero
+            # converter writes these); otherwise xy-NN bridge against
+            # tracks_world_*.pkl with synthetic-ID fallback.
+            if explicit_tids is not None and len(explicit_tids) == len(boxes):
+                tids: List[int] = [int(t) for t in np.asarray(explicit_tids).tolist()]
+            else:
+                UNTRACKED_BASE = 10_000_000
+                cands = track_lookup.get(str(frame_id), [])
+                tids = []
+                untracked_counter = 0
+                for b in boxes:
+                    best_id, best_d = None, 3.5
+                    for tid, (tx, ty) in cands:
+                        d = float(np.hypot(b[0] - tx, b[1] - ty))
+                        if d < best_d:
+                            best_d = d; best_id = int(tid)
+                    if best_id is None:
+                        tids.append(UNTRACKED_BASE + untracked_counter)
+                        untracked_counter += 1
+                    else:
+                        tids.append(best_id)
 
             # Ego post-filter: drop boxes whose center is inside the ego footprint.
             keep = np.array([
