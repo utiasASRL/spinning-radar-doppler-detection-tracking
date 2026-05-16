@@ -57,6 +57,7 @@ def build_refiner_inputs_from_tracker(
     shift_coor_z: float = 2.0,
     enlarge_scale: float = 1.1,
     min_hits: int = 2,
+    only_hit_frames: bool = False,
     keep_classes=("Vehicle", "Pedestrian"),
 ) -> None:
     fid_to_info, _poses, seq_name = load_boreas_seq(seq_dir)
@@ -113,6 +114,18 @@ def build_refiner_inputs_from_tracker(
         if int(hit.sum()) < min_hits:
             n_dropped_hit += 1
             continue
+
+        # only_hit_frames: drop KF/extrapolation frames from this track.
+        # Refiner then sees only frames where the detector actually fired —
+        # avoids feeding the refiner ghost trajectories.
+        if only_hit_frames:
+            keep_h = hit.astype(bool)
+            boxes_global = boxes_global[keep_h]
+            score = score[keep_h]
+            hit = hit[keep_h]
+            names = names[keep_h]
+            pose = pose[keep_h]
+            sidx_int = sidx_int[keep_h]
 
         # Majority class
         name_unique, name_counts = np.unique(names, return_counts=True)
@@ -189,12 +202,15 @@ def main() -> None:
     p.add_argument("--enlarge-scale", type=float, default=1.1)
     p.add_argument("--min-hits", type=int, default=2,
                    help="Drop tracks with fewer than this many real detections")
+    p.add_argument("--only-hit-frames", action="store_true",
+                   help="Drop KF/extrapolation frames; refine only real-detection frames")
     args = p.parse_args()
     build_refiner_inputs_from_tracker(
         args.tracker_pkl, args.seq_dir, args.out_root,
         shift_coor_z=args.shift_coor_z,
         enlarge_scale=args.enlarge_scale,
         min_hits=args.min_hits,
+        only_hit_frames=args.only_hit_frames,
     )
 
 
