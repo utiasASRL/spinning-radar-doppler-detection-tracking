@@ -131,6 +131,60 @@ _HIGHER_BETTER = {
 }
 _LOWER_BETTER = {"fp", "fn", "idsw", "frag", "ml"}
 
+# Tooltips shown on hover over each column header.
+_COL_TOOLTIPS = {
+    "model": "Model name from the registry. mmdet3d singles = standalone detectors; "
+             "ms3d-* = MS3D++ ensemble variants; *+detzero = adds DetZero refiner.",
+    "group": "Registry group. Lets you sort similar models together.",
+    "tracker": "(native) = the model emits its own track IDs (MS3D's SimpleTrack, "
+               "DetZero's tracker, etc.). simpletrack = we applied a post-hoc "
+               "SimpleTrack-style tracker for models that don't have one.",
+    "ap_iou_25": "Average Precision @ BEV-IoU=0.25. Area under the precision-recall curve, "
+                 "matches require ≥25% box overlap. Forgiving threshold — high here means "
+                 "boxes are roughly in the right place. Range [0,1], higher better.",
+    "ap_iou_50": "Average Precision @ BEV-IoU=0.50. The standard 'is this the right car' "
+                 "threshold. KITTI/Waymo convention. AUC over the FULL P-R curve including "
+                 "low-score preds (that's why FP counts can look high — see FP tooltip). "
+                 "Higher better.",
+    "ap_iou_70": "Average Precision @ BEV-IoU=0.70. Strict — requires 70% box overlap. "
+                 "Tests box-regression quality. Waymo Vehicle L2 strict threshold.",
+    "ap_dist": "mean AP over center-distance thresholds {0.5, 1, 2, 4} m. nuScenes "
+               "convention. More forgiving at long range where IoU collapses on small boxes.",
+    "ap_0_30":  "AP@IoU=0.5 restricted to GT boxes within 0–30 m of ego.",
+    "ap_30_50": "AP@IoU=0.5 restricted to GT boxes 30–50 m from ego.",
+    "ap_50_75": "AP@IoU=0.5 restricted to GT boxes 50–75 m from ego. Hardest range.",
+    "tp": "True Positives @ IoU=0.5: predictions that match a GT box. Counted using ALL "
+          "preds (no score floor) since this row feeds the AP curve.",
+    "fp": "False Positives @ IoU=0.5 with ALL predictions kept (score≥0.05). Looks "
+          "high because AP wants the full P-R curve, including low-confidence noise. "
+          "Tune-time operating point (score≥0.5) would give a much smaller FP.",
+    "fn": "False Negatives @ IoU=0.5: GT boxes with no matching prediction. Missed objects.",
+    "precision": "TP / (TP+FP) at IoU=0.5 with the score-floor unset. Pessimistic — "
+                 "see FP tooltip. Use AP@0.5 for an honest summary.",
+    "recall": "TP / (TP+FN) at IoU=0.5 with the score-floor unset. Recall is the more "
+              "robust number here since FN doesn't depend on score-floor.",
+    "mota": "Multi-Object Tracking Accuracy = 1 - (FN+FP+IDsw)/total_GT. Range (-∞, 1]; "
+            "negative when errors exceed total GT. Single operating point: tracking eval "
+            "filters predictions by score≥0.3 (configurable). Higher better.",
+    "motp": "Average IoU on matched pairs (box-fit quality when match succeeds). "
+            "Higher = tighter boxes.",
+    "idf1": "F1-score on identity assignments across the sequence. Penalizes ID switches "
+            "directly. Best single metric for 'are tracks stable across time?'. Higher better.",
+    "idsw": "Number of times a GT object's predicted ID changed. Directly measures the "
+            "'flicker' problem — same physical car getting a new ID. Lower better.",
+    "frag": "Fragmentation count: number of times a tracked GT got temporarily lost. "
+            "Lower better.",
+    "mt": "Mostly Tracked: # GT tracks where ≥80% of their frames had a matched "
+          "prediction. Higher better.",
+    "pt": "Partially Tracked: # GT tracks matched 20–80% of their lifetime.",
+    "ml": "Mostly Lost: # GT tracks matched on <20% of their lifetime. Lower better.",
+    "trk_recall": "Track-level recall at 50% lifetime: fraction of GT tracks where ≥50% "
+                  "of their lifetime had a predicted match. Complements box-level recall.",
+    "coverage": "Fraction of labelled GT frames that have predictions for this model. "
+                "<100% means scoring is restricted to the available predictions; the "
+                "AP/MOTA numbers ARE over only the covered frames, not the full split.",
+}
+
 
 def _fmt_cell(v: Any, kind: str) -> str:
     if v is None:
@@ -193,7 +247,8 @@ def _write_results_html(results: List[dict], path: Path, *, title: str) -> None:
             minmax[c] = (min(vals), max(vals))
 
     head_html = "".join(
-        f'<th data-col="{c}" onclick="sortBy(\'{c}\')">{html.escape(d)}</th>'
+        f'<th data-col="{c}" onclick="sortBy(\'{c}\')" '
+        f'title="{html.escape(_COL_TOOLTIPS.get(c, ""))}">{html.escape(d)}</th>'
         for c, d in cols
     )
     body_rows = []
@@ -227,7 +282,8 @@ def _write_results_html(results: List[dict], path: Path, *, title: str) -> None:
   .meta {{ color: #666; margin-bottom: 1em; font-size: 0.9em; }}
   table {{ border-collapse: collapse; font-size: 0.85em; }}
   th, td {{ padding: 4px 8px; border: 1px solid #ddd; text-align: right; white-space: nowrap; }}
-  th {{ background: #f0f0f0; cursor: pointer; user-select: none; position: sticky; top: 0; }}
+  th {{ background: #f0f0f0; cursor: help; user-select: none; position: sticky; top: 0; }}
+  th[title] {{ text-decoration: underline dotted #999; }}
   th:hover {{ background: #e6e6e6; }}
   th[data-col="model"], td:first-child {{ text-align: left; font-family: monospace; }}
   th[data-col="group"], th[data-col="tracker"], td:nth-child(2), td:nth-child(3) {{ text-align: left; }}
@@ -236,7 +292,7 @@ def _write_results_html(results: List[dict], path: Path, *, title: str) -> None:
   .legend span {{ padding: 2px 6px; margin-right: 4px; }}
 </style>
 <h1>{html.escape(title)}</h1>
-<p class="meta">click any column header to sort · {len(rows)} model(s) · cells colour-coded
+<p class="meta">click column header to sort · hover column header for metric explanation · {len(rows)} model(s) · cells colour-coded
   per column (green = best, red = worst within column).</p>
 <table id="t">
   <thead><tr>{head_html}</tr></thead>
