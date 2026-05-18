@@ -83,12 +83,15 @@ def _read_one_label_file(path: Path) -> dict:
         yaw = float(parts[8])
         npts = int(parts[9])
 
-        # Yaw convention conversion: Boreas labels measure yaw such that the
-        # box's "length" axis lies along world-y at yaw=0 (verified empirically
-        # against mmdet3d outputs — IoU sample pair jumps from 0.28 to 0.75
-        # after this shift). Our eval common schema + bev_iou assume mmdet3d
-        # convention (length along world-x at yaw=0), so we shift by +π/2.
-        boxes[i] = (x, y, z, l, w, h, yaw + np.pi / 2)
+        # Yaw is stored as-is from the txt (rotation around z, CCW from world+x,
+        # length axis along world+x at yaw=0). Same convention as mmdet3d LIDAR
+        # mode and our bev_iou.
+        # NOTE: an earlier +π/2 shift was applied here based on a single test
+        # pair against pp-waymo predictions; visual inspection on multiple
+        # frames showed it rotated cars perpendicular to their actual motion.
+        # Reverted 2026-05-18. If a specific predictor emits yaws shifted from
+        # this convention, fix it in that predictor's adapter, NOT here.
+        boxes[i] = (x, y, z, l, w, h, yaw)
         classes[i] = type_s if type_s in _CANONICAL_CLASSES else "Misc"
         track_ids[i] = _uuid_to_int(uuid_s)
         num_pts[i] = npts

@@ -41,7 +41,7 @@ models:
     group: mmdet3d-single
     pred_format: per_frame_json
     pred_path: /raid/exi/boreas-objects-v1/eric_viz_out/pointpillars_waymo_d5_car/preds
-    notes: PointPillars Waymo-D5 car-only — phase1 4-clip pilot
+    notes: "PointPillars Waymo-D5 car-only — phase1 4-clip pilot. NOTE: pp-waymo has known yaw rotation issues on Boreas; metrics reflect raw model output."
 
   - name: pv_rcnn_kitti
     group: mmdet3d-single
