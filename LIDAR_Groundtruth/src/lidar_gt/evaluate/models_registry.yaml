@@ -75,12 +75,45 @@ models:
     pred_format: per_frame_json
     pred_path: ""
 
+  # ===== Tier 1.5: standalone MS3D source detectors (single-model baselines) =====
+  # These are individual Waymo-trained source detectors from the MS3D ensemble,
+  # scored standalone to test the "what if we just use one strong detector
+  # instead of the 36-path ensemble" hypothesis.
+
+  - name: waymo_voxel_rcnn_anchor_s4
+    group: ms3d-source-standalone
+    pred_format: openpcdet_pkl
+    pred_path: /home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/output/model_zoo/waymo_pretrained/cfgs/waymo_voxel_rcnn_anchorhead_4f_xyzt_allcls/default/eval/epoch_4/val/waymo4xyzt_custom4xyzt_notta_objects/result.pkl
+    shift_z: 2.0
+    notes: "Waymo VoxelRCNN anchor-head, 4 sweeps, no TTA — standalone (not ensembled)"
+
+  - name: waymo_voxel_rcnn_center_s4
+    group: ms3d-source-standalone
+    pred_format: openpcdet_pkl
+    pred_path: /home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/output/model_zoo/waymo_pretrained/cfgs/waymo_voxel_rcnn_centerhead_4f_xyzt_allcls/default/eval/epoch_4/val/waymo4xyzt_custom4xyzt_notta_objects/result.pkl
+    shift_z: 2.0
+    notes: "Waymo VoxelRCNN center-head, 4 sweeps, no TTA — standalone"
+
+  - name: waymo_pvrcnn_plusplus_anchor_s4
+    group: ms3d-source-standalone
+    pred_format: openpcdet_pkl
+    pred_path: /home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/output/model_zoo/waymo_pretrained/cfgs/waymo_pv_rcnn_plusplus_resnet_anchorhead_4f_xyzt_allcls/default/eval/epoch_4/val/waymopv4xyzt_custom4xyzt_notta_objects/result.pkl
+    shift_z: 2.0
+    notes: "Waymo PV-RCNN++ anchor-head, 4 sweeps, no TTA — standalone"
+
+  - name: waymo_pvrcnn_plusplus_center_s4
+    group: ms3d-source-standalone
+    pred_format: openpcdet_pkl
+    pred_path: /home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/output/model_zoo/waymo_pretrained/cfgs/waymo_pv_rcnn_plusplus_resnet_centerhead_4f_xyzt_allcls/default/eval/epoch_4/val/waymopv4xyzt_custom4xyzt_notta_objects/result.pkl
+    shift_z: 2.0
+    notes: "Waymo PV-RCNN++ center-head, 4 sweeps, no TTA — standalone"
+
   # ===== Tier 2: MS3D++ ensemble variants (final_ps_dict.pkl) =====
 
   - name: ms3d_plus_baseline
     group: ms3d-ensemble
     pred_format: ms3d_pkl
-    pred_path: ""
+    pred_path: /home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/tools/cfgs/target_custom/label_generation/round1_objects/ms3d_plus/ps_labels/final_ps_dict.pkl
     shift_z: 2.0
     notes: 36-path lineup (Waymo VoxelRCNN x12 + Lyft x12 + nuScenes x12), weights 3/2/1, SimpleTrack
 

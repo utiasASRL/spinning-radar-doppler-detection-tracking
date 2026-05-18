@@ -431,7 +431,7 @@ def main(argv=None) -> int:
                   file=sys.stderr)
             continue
         pred_kwargs = {}
-        if m["pred_format"] == "ms3d_pkl":
+        if m["pred_format"] in ("ms3d_pkl", "openpcdet_pkl"):
             pred_kwargs["shift_z"] = float(m.get("shift_z", 2.0))
         elif m["pred_format"] == "per_frame_json":
             if "yaw_offset_rad" in m:

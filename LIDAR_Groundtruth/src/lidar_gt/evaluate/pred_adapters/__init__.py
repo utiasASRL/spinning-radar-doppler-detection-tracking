@@ -50,4 +50,7 @@ def load(format: str, path: str, **kwargs):
     if format == "per_frame_json":
         from . import per_frame_json
         return per_frame_json.load(path, **kwargs)
+    if format == "openpcdet_pkl":
+        from . import openpcdet_pkl
+        return openpcdet_pkl.load(path, **kwargs)
     raise ValueError(f"unknown pred format {format!r}")

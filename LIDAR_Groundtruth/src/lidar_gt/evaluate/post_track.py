@@ -203,7 +203,10 @@ def _track_class_stream(
             if d_mat[r, c] > dist_threshold:
                 continue
             tracks[r].update(det_w_xy[c])
-            out[frame_id][orig_idx[c]] = tracks[r].tid
+            # out[frame_id] is class-local (size n_at_class). Use the local
+            # detection index c, not orig_idx[c] (which is the full-frame index).
+            # The caller scatters via orig_idx.
+            out[frame_id][c] = tracks[r].tid
             matched_dets.add(int(c))
             matched_tracks.add(int(r))
 
@@ -220,7 +223,8 @@ def _track_class_stream(
                 q_pos=q_pos, q_vel=q_vel, r_pos=r_pos,
             )
             tracks.append(t)
-            out[frame_id][orig_idx[ci]] = next_id
+            # Same fix: write at local index, not orig_idx[ci].
+            out[frame_id][ci] = next_id
             next_id += 1
 
     return out
@@ -307,11 +311,15 @@ def apply_simpletrack(
             q_pos=q_pos, q_vel=q_vel, r_pos=r_pos,
             id_offset=offset,
         )
+        # Scatter class-local tids back into the full-per-frame track_ids
+        # via orig_idx (= positions of this class within the frame's preds).
+        orig_idx_by_frame = {fid: orig_idx for fid, _, _, orig_idx in stream}
         for fid, tids in tids_by_frame.items():
             entry = out_preds[fid]
-            # Only overwrite positions where we actually assigned a track id.
+            orig_idx = orig_idx_by_frame[fid]
             assigned = tids >= 0
-            entry["track_ids"][assigned] = tids[assigned]
+            if assigned.any():
+                entry["track_ids"][orig_idx[assigned]] = tids[assigned]
 
     return out_preds
 
