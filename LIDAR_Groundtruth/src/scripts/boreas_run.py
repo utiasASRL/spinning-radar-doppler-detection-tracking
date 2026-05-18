@@ -35,6 +35,14 @@ def parse_args():
     p.add_argument("--device", type=str, default="cuda:0")
     p.add_argument("--max-frames", type=int, default=None,
                    help="Limit frames for quick tests.")
+    p.add_argument("--frame-list", type=str, default=None,
+                   help="Path to a text file with one lidar frame_id (timestamp µs) "
+                        "per line; only those frames will be processed. Overrides "
+                        "--max-frames when set.")
+    p.add_argument("--no-class-score-thr", action="store_true",
+                   help="Disable the per-class score floor (registry.score_thr_per_class). "
+                        "Use for honest AP evaluation — the per-class floor was tuned "
+                        "for visualization, not benchmark scoring.")
     p.add_argument("--fps", type=int, default=10)
     p.add_argument("--bev-lim", type=float, default=80.0,
                    help="BEV plot ±range in metres.")
@@ -76,6 +84,17 @@ def main():
         print(f"error: mmdetection3d not found at {mmdet3d_root}", file=sys.stderr)
         return 2
 
+    frame_list = None
+    if args.frame_list:
+        flpath = Path(args.frame_list).resolve()
+        if not flpath.is_file():
+            print(f"error: --frame-list file not found: {flpath}", file=sys.stderr)
+            return 2
+        frame_list = {ln.strip() for ln in flpath.read_text().splitlines()
+                      if ln.strip()}
+        print(f"[boreas_run] frame-list: restricting to {len(frame_list)} frames",
+              file=sys.stderr)
+
     from lidar_gt.pipeline.run import run_pipeline
     run_pipeline(
         seq_root=seq_root,
@@ -89,6 +108,8 @@ def main():
         max_frames=args.max_frames,
         fps=args.fps,
         bev_lim=args.bev_lim,
+        frame_id_whitelist=frame_list,
+        apply_per_class_score_thr=not args.no_class_score_thr,
     )
     print(f"\ndone. outputs at: {out_root / args.model}")
     return 0

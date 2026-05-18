@@ -52,15 +52,24 @@ class BoreasSequence:
         self._poses: Dict[int, np.ndarray] = self._load_lidar_poses()
 
     def _load_lidar_poses(self) -> Dict[int, np.ndarray]:
-        """Parse applanix/lidar_poses.csv into {ts_us: 4x4 T_world_lidar}."""
+        """Parse applanix/lidar_poses.csv into {ts_us: 4x4 T_world_lidar}.
+
+        Accepts either GPSTime (working slice) or ROSTime (boreas-objects-v1)
+        as the timestamp column.
+        """
         csv_path = self.root / "applanix" / "lidar_poses.csv"
         if not csv_path.is_file():
             return {}
         poses: Dict[int, np.ndarray] = {}
         with open(csv_path) as f:
             reader = csv.DictReader(f)
+            fieldnames = reader.fieldnames or []
+            ts_col = next((c for c in ("GPSTime", "ROSTime", "timestamp")
+                           if c in fieldnames), None)
+            if ts_col is None:
+                return {}
             for row in reader:
-                ts = int(row["GPSTime"])
+                ts = int(row[ts_col])
                 e = float(row["easting"]); n = float(row["northing"]); a = float(row["altitude"])
                 roll = float(row["roll"]); pitch = float(row["pitch"]); heading = float(row["heading"])
                 R = _euler_zyx_to_R(roll, pitch, heading)

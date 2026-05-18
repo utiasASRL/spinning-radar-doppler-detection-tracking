@@ -55,6 +55,8 @@ def stage_detect(
     max_frames: Optional[int] = None,
     skip_existing: bool = True,
     start_frame: int = 0,
+    frame_id_whitelist: Optional[set] = None,
+    apply_per_class_score_thr: bool = True,
 ) -> None:
     spec = registry_get(detector.name)
     dirs = _per_model_dirs(out_root, detector.name)
@@ -65,12 +67,15 @@ def stage_detect(
         detector.warmup(sequence, max_frames=max_frames)
 
     end = min(len(sequence), start_frame + max_frames) if max_frames else len(sequence)
-    indices = range(max(0, start_frame), end)
+    indices = list(range(max(0, start_frame), end))
+    if frame_id_whitelist is not None:
+        indices = [i for i in indices
+                   if sequence.get(i).frame_id in frame_id_whitelist]
     use_multi_sweep = spec.multi_sweep > 1 and sequence.has_poses()
     if spec.multi_sweep > 1 and not sequence.has_poses():
         print(f"[detect] {detector.name} wants multi_sweep={spec.multi_sweep} but "
               "no lidar poses found; falling back to single-sweep.")
-    for i in tqdm(list(indices), desc=f"detect[{detector.name}]"):
+    for i in tqdm(indices, desc=f"detect[{detector.name}]"):
         frame = sequence.get(i)
         out_json = dirs["preds"] / f"{frame.frame_id}.json"
         if skip_existing and out_json.is_file():
@@ -89,7 +94,7 @@ def stage_detect(
         det = det.filter_by_score(score_thr)
         if spec.classes_keep:
             det = det.filter_by_label_name(spec.classes_keep)
-        if spec.score_thr_per_class:
+        if spec.score_thr_per_class and apply_per_class_score_thr:
             det = det.filter_by_per_class_score(
                 spec.score_thr_per_class, default=score_thr)
         # Cross-class NMS runs after class filter so non-vehicle suppressions
@@ -211,6 +216,8 @@ def run_pipeline(
     max_frames: Optional[int] = None,
     fps: int = 10,
     bev_lim: float = 80.0,
+    frame_id_whitelist: Optional[set] = None,
+    apply_per_class_score_thr: bool = True,
 ) -> None:
     seq = BoreasSequence(seq_root)
     out_root = Path(out_root)
@@ -234,7 +241,9 @@ def run_pipeline(
                 weights_dir=weights_dir,
                 device=device,
             )
-        stage_detect(seq, detector, out_root, score_thr=score_thr, max_frames=max_frames)
+        stage_detect(seq, detector, out_root, score_thr=score_thr, max_frames=max_frames,
+                     frame_id_whitelist=frame_id_whitelist,
+                     apply_per_class_score_thr=apply_per_class_score_thr)
     if stage in ("render", "all"):
         stage_render(seq, model_name, out_root, max_frames=max_frames,
                      bev_xy_lim=(-bev_lim, bev_lim))
