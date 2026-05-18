@@ -27,11 +27,17 @@ def evaluate_tracking_class(
     class_name: str = "Car",
     iou_threshold: float = 0.5,
     max_range: float = 75.0,
+    min_pred_score: float = 0.0,
 ) -> dict:
     """Return tracking metrics for one class.
 
     iou_threshold sets the cost cutoff: pairs with IoU < threshold are 'np.nan'
     (not associable). motmetrics uses 0.5 by default for AP-like comparisons.
+
+    min_pred_score filters predictions below this score before tracking eval.
+    Tracking metrics evaluate ONE operating point (unlike detection AP which
+    integrates the full P-R curve); without a score floor, low-confidence
+    predictions inflate FPs and drive MOTA negative.
     """
     try:
         import motmetrics as mm
@@ -68,6 +74,8 @@ def evaluate_tracking_class(
         p_mask = np.array(
             [c == class_name for c in pred_entry["classes"]], dtype=bool
         ) if pred_entry["boxes"].shape[0] > 0 else np.zeros(0, dtype=bool)
+        if min_pred_score > 0 and pred_entry["scores"].size > 0:
+            p_mask &= pred_entry["scores"] >= min_pred_score
         p_boxes = pred_entry["boxes"][p_mask]
         p_tids = pred_entry["track_ids"][p_mask] if p_mask.any() else \
             np.zeros(0, dtype=np.int64)

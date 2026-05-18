@@ -69,6 +69,7 @@ def convert_boreas_to_ms3d(
     max_frames: Optional[int] = None,
     start_frame: int = 0,
     force: bool = False,
+    frame_ids: Optional[list] = None,
 ) -> dict:
     """Materialize MS3D++ custom_dataset layout for one Boreas sequence.
 
@@ -81,15 +82,31 @@ def convert_boreas_to_ms3d(
         max_frames: optional cap (for quick tests). Length of the slice.
         start_frame: 0-based index of the first Boreas frame to include.
         force: if True, re-convert even if outputs already exist
+        frame_ids: when set, ONLY the listed lidar frame_ids (timestamps as
+            strings, matching .bin filenames) are included in the converted
+            dataset. Overrides start_frame / max_frames. Useful for restricting
+            the MS3D source-detector pipeline to a labelled subset.
 
     Returns:
         dict with keys: dataset_dir, sequence_dir, pcd_dir, odom_path, n_frames
     """
     seq = BoreasSequence(seq_root)
     n_total = len(seq)
-    start = max(0, int(start_frame))
-    end = n_total if max_frames is None else min(n_total, start + int(max_frames))
-    n = end - start
+    if frame_ids is not None:
+        fid_set = {str(f) for f in frame_ids}
+        included_global_idx = [i for i in range(n_total)
+                               if seq.get(i).frame_id in fid_set]
+        if not included_global_idx:
+            raise ValueError("frame_ids matched zero frames in sequence")
+        # Pre-build per-included-frame global indices for downstream loops.
+        included_idx_list = sorted(included_global_idx)
+        n = len(included_idx_list)
+        start, end = included_idx_list[0], included_idx_list[-1] + 1
+    else:
+        start = max(0, int(start_frame))
+        end = n_total if max_frames is None else min(n_total, start + int(max_frames))
+        n = end - start
+        included_idx_list = list(range(start, end))
 
     dataset_dir = Path(out_root) / dataset_name
     seq_name = sequence_name or Path(seq_root).name
@@ -107,10 +124,9 @@ def convert_boreas_to_ms3d(
     if not force and len(existing_pcds) == n and odom_ok:
         print(f"[ms3d_data] {seq_name}: already converted ({n} frames)")
     else:
-        # Write per-frame .pcd files (boreas frames [start, end))
-        print(f"[ms3d_data] {seq_name}: converting boreas frames [{start},{end}) -> {pcd_dir}")
-        for j in range(n):
-            i = start + j
+        # Write per-frame .pcd files
+        print(f"[ms3d_data] {seq_name}: converting {n} frames -> {pcd_dir}")
+        for j, i in enumerate(included_idx_list):
             sample = seq.get(i)
             out_pcd = pcd_dir / f"{sample.frame_id}.pcd"
             if not force and out_pcd.is_file():
@@ -121,11 +137,9 @@ def convert_boreas_to_ms3d(
                 print(f"  [{j+1}/{n}]")
 
         # Build (N, 4, 4) T_world_lidar from cached poses on the sequence
-        # (for the [start, end) slice — local index j maps to global Boreas i = start+j)
         poses = np.zeros((n, 4, 4), dtype=np.float32)
         missing = 0
-        for j in range(n):
-            i = start + j
+        for j, i in enumerate(included_idx_list):
             ts = seq._lidar_ts[i]
             T = seq.get_pose(ts)
             if T is None:
@@ -159,8 +173,7 @@ def convert_boreas_to_ms3d(
     if force or not pkl_path.is_file():
         all_poses = np.load(str(odom_path))
         seq_info = []
-        for j in range(n):
-            i = start + j
+        for j, i in enumerate(included_idx_list):
             ts = seq._lidar_ts[i]
             pcd_path = pcd_dir / f"{ts}.pcd"
             frame_info = {

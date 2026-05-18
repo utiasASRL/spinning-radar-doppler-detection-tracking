@@ -73,13 +73,22 @@ def _read_one_label_file(path: Path) -> dict:
 
     for i, parts in enumerate(rows):
         uuid_s, type_s = parts[0], parts[1]
-        # Boreas order: h, w, l, x, y, z, yaw, numPoints
-        h, w, l = float(parts[2]), float(parts[3]), float(parts[4])
+        # Boreas .txt format: the readme says "height, width, length" for
+        # parts[2..4], but the actual file order is LENGTH, WIDTH, HEIGHT
+        # (verified empirically — the first column is ~4.7m for cars, which
+        # is length). The pyboreas tutorial confirms this too via the
+        # truck.extent[0] reference (length along the forward axis).
+        l, w, h = float(parts[2]), float(parts[3]), float(parts[4])
         x, y, z = float(parts[5]), float(parts[6]), float(parts[7])
         yaw = float(parts[8])
         npts = int(parts[9])
 
-        boxes[i] = (x, y, z, l, w, h, yaw)  # our dx=l, dy=w, dz=h
+        # Yaw convention conversion: Boreas labels measure yaw such that the
+        # box's "length" axis lies along world-y at yaw=0 (verified empirically
+        # against mmdet3d outputs — IoU sample pair jumps from 0.28 to 0.75
+        # after this shift). Our eval common schema + bev_iou assume mmdet3d
+        # convention (length along world-x at yaw=0), so we shift by +π/2.
+        boxes[i] = (x, y, z, l, w, h, yaw + np.pi / 2)
         classes[i] = type_s if type_s in _CANONICAL_CLASSES else "Misc"
         track_ids[i] = _uuid_to_int(uuid_s)
         num_pts[i] = npts
