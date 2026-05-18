@@ -67,7 +67,10 @@ def _extract_row(r: dict, cls: str = "Car") -> dict:
     det = r.get("detection", {}).get(cls, {}) or {}
     trk = r.get("tracking", {}).get(cls, {}) or {}
     iou = det.get("iou", {}) or {}
-    rng = det.get("by_range", {}) or {}
+    # Per-range AP is nested inside range_ap_iou[<iou_thr>][<bin_label>].
+    # The detection metric reports AP per range bin at each iou threshold;
+    # display AP@0.5 in the comparison table.
+    rng_at_50 = (det.get("range_ap_iou", {}) or {}).get("0.50", {}) or {}
     raw = det.get("raw_iou_0.5", {}) or {}
 
     def _ap(thr_key: str):
@@ -75,7 +78,7 @@ def _extract_row(r: dict, cls: str = "Car") -> dict:
         return d.get("ap")
 
     def _rng_ap(bin_key: str):
-        b = rng.get(bin_key, {})
+        b = rng_at_50.get(bin_key, {})
         return b.get("ap") if isinstance(b, dict) else None
 
     return {
@@ -86,9 +89,9 @@ def _extract_row(r: dict, cls: str = "Car") -> dict:
         "ap_iou_50":  _ap("0.50"),
         "ap_iou_70":  _ap("0.70"),
         "ap_dist":    det.get("mAP_dist"),
-        "ap_0_30":    _rng_ap("0-30m"),
-        "ap_30_50":   _rng_ap("30-50m"),
-        "ap_50_75":   _rng_ap("50-75m"),
+        "ap_0_30":    _rng_ap("0.0-30.0m"),
+        "ap_30_50":   _rng_ap("30.0-50.0m"),
+        "ap_50_75":   _rng_ap("50.0-75.0m"),
         "tp":         raw.get("tp"),
         "fp":         raw.get("fp"),
         "fn":         raw.get("fn"),
@@ -430,6 +433,9 @@ def main(argv=None) -> int:
         pred_kwargs = {}
         if m["pred_format"] == "ms3d_pkl":
             pred_kwargs["shift_z"] = float(m.get("shift_z", 2.0))
+        elif m["pred_format"] == "per_frame_json":
+            if "yaw_offset_rad" in m:
+                pred_kwargs["yaw_offset_rad"] = float(m["yaw_offset_rad"])
         print(f"[run_all] scoring {name}", file=sys.stderr)
         r = runner.evaluate_run(
             gt_root=args.gt_root,

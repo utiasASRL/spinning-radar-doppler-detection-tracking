@@ -33,11 +33,20 @@ def load(
     path: str,
     *,
     frame_id_whitelist: Optional[Iterable[str]] = None,
+    yaw_offset_rad: float = 0.0,
 ) -> Dict[str, dict]:
     """`path` should be the directory containing the <frame_id>.json files.
 
     `frame_id_whitelist` lets the runner restrict to a subset (e.g. only
     frames present in GT).
+
+    yaw_offset_rad: optional model-specific yaw correction added at load
+        time. Default 0 (no shift). Only configure this when a specific
+        model is known to emit yaws in a different convention from Boreas
+        GT (e.g. pp-waymo on Boreas has a known +π/2 yaw quirk; its
+        registry entry sets yaw_offset_rad=-π/2 to compensate). Do NOT
+        use this as a generic fixup — most mmdet3d models emit yaws in
+        the same convention as Boreas GT.
     """
     p = Path(path)
     if not p.is_dir():
@@ -52,6 +61,8 @@ def load(
         with open(jp) as f:
             d = json.load(f)
         boxes = np.asarray(d.get("bboxes_3d", []), dtype=np.float32).reshape(-1, 7)
+        if yaw_offset_rad != 0 and boxes.shape[0] > 0:
+            boxes[:, 6] += yaw_offset_rad
         scores = np.asarray(d.get("scores_3d", []), dtype=np.float32)
         names_raw = d.get("label_names") or d.get("labels_3d") or []
         classes = np.array([normalize_class(n) for n in names_raw], dtype=object)

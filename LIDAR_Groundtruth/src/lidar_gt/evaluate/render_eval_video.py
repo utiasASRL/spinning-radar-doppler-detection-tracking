@@ -33,6 +33,7 @@ def render_eval_video(
     bev_xy_lim: tuple = (-80, 80),
     fps: int = 5,
     min_pred_score: float = 0.3,
+    yaw_offset_rad: float = 0.0,
     write_video: bool = True,
 ) -> dict:
     """Render and (optionally) stitch a 2-panel comparison video.
@@ -45,7 +46,11 @@ def render_eval_video(
     video_path = out_dir / f"{model_name}_vs_gt.mp4"
 
     gt = gt_loader.load_gt(gt_root, split="labelled", label_kind="detection")
-    pred_kwargs = {"frame_id_whitelist": set(gt.keys())} if pred_format == "per_frame_json" else {}
+    pred_kwargs = {}
+    if pred_format == "per_frame_json":
+        pred_kwargs["frame_id_whitelist"] = set(gt.keys())
+        if yaw_offset_rad != 0:
+            pred_kwargs["yaw_offset_rad"] = yaw_offset_rad
     preds = pred_adapters.load(pred_format, str(pred_path), **pred_kwargs)
 
     frames = sorted(set(gt.keys()) & set(preds.keys()), key=lambda s: int(s))
@@ -142,6 +147,9 @@ def main(argv=None) -> int:
     p.add_argument("--bev-lim", type=float, default=80.0)
     p.add_argument("--fps", type=int, default=5)
     p.add_argument("--min-pred-score", type=float, default=0.3)
+    p.add_argument("--yaw-offset-rad", type=float, default=0.0,
+                   help="Optional model-specific yaw shift applied at pred load "
+                        "(e.g. -1.5707963 for pp-waymo on Boreas).")
     p.add_argument("--no-video", action="store_true",
                    help="render frames only, skip ffmpeg")
     args = p.parse_args(argv)
@@ -162,6 +170,7 @@ def main(argv=None) -> int:
         bev_xy_lim=(-args.bev_lim, args.bev_lim),
         fps=args.fps,
         min_pred_score=args.min_pred_score,
+        yaw_offset_rad=args.yaw_offset_rad,
         write_video=not args.no_video,
     )
     print(f"\n{out}")
