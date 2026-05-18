@@ -1,0 +1,170 @@
+# Eval registry: every model variant we want to score against boreas-objects-v1.
+#
+# Each entry needs:
+#   name        : display name (will appear in reports and the comparison table)
+#   pred_format : 'ms3d_pkl' | 'per_frame_json'   (must match an adapter)
+#   pred_path   : absolute path to the predictions for this model on
+#                 boreas-objects-v1. Leave empty until predictions exist;
+#                 run_all.py will skip and report "not yet generated".
+#   notes       : optional, surfaced in the comparison table.
+#   shift_z     : MS3D shift_z to subtract from box z (default 2.0; only for ms3d_pkl).
+#   group       : grouping tag for the table (helps sort the report).
+#
+# IMPORTANT: every pred_path here MUST be the model's output on
+# /raid/exi/boreas-objects-v1/ — not on the boreas-2024-12-04-11-45 working slice.
+# The existing pkls on disk are on the working slice; they need to be
+# regenerated against boreas-objects-v1 before eval has anything to score.
+
+models:
+
+  # ===== Tier 1: individual mmdet3d models (per-frame JSON output) =====
+
+  - name: centerpoint_nus
+    group: mmdet3d-single
+    pred_format: per_frame_json
+    pred_path: ""        # /raid/exi/boreas-objects-v1/eric_viz_out/centerpoint_nus/preds
+    notes: nuScenes CenterPoint voxel0075+DCN, 10-class
+
+  - name: centerpoint_pillar_nus
+    group: mmdet3d-single
+    pred_format: per_frame_json
+    pred_path: ""
+    notes: nuScenes CenterPoint pillar
+
+  - name: bevfusion_lidar_nus
+    group: mmdet3d-single
+    pred_format: per_frame_json
+    pred_path: ""
+    notes: BEVFusion lidar-only, nuScenes
+
+  - name: pointpillars_waymo_d5_car
+    group: mmdet3d-single
+    pred_format: per_frame_json
+    pred_path: ""
+    notes: PointPillars Waymo-D5 car-only
+
+  - name: pv_rcnn_kitti
+    group: mmdet3d-single
+    pred_format: per_frame_json
+    pred_path: ""
+    notes: PV-RCNN KITTI 3-class (front-FOV)
+
+  - name: parta2_kitti_car
+    group: mmdet3d-single
+    pred_format: per_frame_json
+    pred_path: ""
+
+  - name: second_kitti_car
+    group: mmdet3d-single
+    pred_format: per_frame_json
+    pred_path: ""
+
+  - name: pointpillars_kitti_car
+    group: mmdet3d-single
+    pred_format: per_frame_json
+    pred_path: ""
+
+  - name: 3dssd_kitti_car
+    group: mmdet3d-single
+    pred_format: per_frame_json
+    pred_path: ""
+
+  - name: point_rcnn_kitti
+    group: mmdet3d-single
+    pred_format: per_frame_json
+    pred_path: ""
+
+  # ===== Tier 2: MS3D++ ensemble variants (final_ps_dict.pkl) =====
+
+  - name: ms3d_plus_baseline
+    group: ms3d-ensemble
+    pred_format: ms3d_pkl
+    pred_path: ""
+    shift_z: 2.0
+    notes: 36-path lineup (Waymo VoxelRCNN x12 + Lyft x12 + nuScenes x12), weights 3/2/1, SimpleTrack
+
+  - name: ms3d_expA
+    group: ms3d-ensemble
+    pred_format: ms3d_pkl
+    pred_path: ""
+    shift_z: 2.0
+    notes: 7 detectors (6 VoxelRCNN + PP-Waymo), W=3/L=2/N=1/PP=3
+
+  - name: ms3d_expB
+    group: ms3d-ensemble
+    pred_format: ms3d_pkl
+    pred_path: ""
+    shift_z: 2.0
+    notes: 7 detectors equal weight
+
+  - name: ms3d_expC
+    group: ms3d-ensemble
+    pred_format: ms3d_pkl
+    pred_path: ""
+    shift_z: 2.0
+    notes: 6 VoxelRCNN only, equal weight
+
+  - name: ms3d_expD
+    group: ms3d-ensemble
+    pred_format: ms3d_pkl
+    pred_path: ""
+    shift_z: 2.0
+    notes: no Waymo VoxelRCNN; PP=3/L=2/N=1
+
+  - name: ms3d_v1_pvrcnn_lyft_nus
+    group: ms3d-ablation
+    pred_format: ms3d_pkl
+    pred_path: ""
+    shift_z: 2.0
+    notes: 3-source (Lyft + nuScenes + Waymo PV-RCNN++)
+
+  - name: ms3d_v2_voxelrcnn_lyft_nus
+    group: ms3d-ablation
+    pred_format: ms3d_pkl
+    pred_path: ""
+    shift_z: 2.0
+    notes: 3-source (Lyft + nuScenes + Waymo VoxelRCNN)
+
+  - name: ms3d_v3_pvrcnn_lyft_nus
+    group: ms3d-ablation
+    pred_format: ms3d_pkl
+    pred_path: ""
+    shift_z: 2.0
+
+  - name: ms3d_v4_pp_lyft_nus
+    group: ms3d-ablation
+    pred_format: ms3d_pkl
+    pred_path: ""
+    shift_z: 2.0
+
+  # ===== Tier 3: MS3D + DetZero combinations =====
+
+  - name: ms3d_plus_detzero_refiner
+    group: ms3d-detzero
+    pred_format: ms3d_pkl
+    pred_path: ""
+    shift_z: 2.0
+    notes: Path 2 — MS3D SimpleTrack tracks -> DetZero GRM+PRM refiner -> ms3d-format pkl
+
+  - name: ms3d_plus_detzero_tracker_refiner
+    group: ms3d-detzero
+    pred_format: ms3d_pkl
+    pred_path: ""
+    shift_z: 2.0
+    notes: Path 3 (dztrack2) — MS3D per-frame ensemble dets -> DetZero tracker -> DetZero refiner
+
+  # ===== Tier 4: post-Tier-1-fix variants (per diagnostic findings) =====
+
+  - name: ms3d_plus_tier1_tuned
+    group: ms3d-fix
+    pred_format: ms3d_pkl
+    pred_path: ""
+    shift_z: 2.0
+    notes: SimpleTrack with MAX_AGE_SINCE_UPDATE=12, MAX_REDUNDANCY_AGE=8, VEH_STATIC.ASSO_TH=0.3
+
+  - name: ms3d_plus_detzero_tier2_fixed
+    group: ms3d-fix
+    pred_format: ms3d_pkl
+    pred_path: ""
+    shift_z: 2.0
+    notes: DetZero with restored POST_PROCESS + finite DEATH_AGE + Q-cap
