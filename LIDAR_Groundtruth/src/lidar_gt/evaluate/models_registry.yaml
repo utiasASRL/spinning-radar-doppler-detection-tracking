@@ -22,8 +22,8 @@ models:
   - name: centerpoint_nus
     group: mmdet3d-single
     pred_format: per_frame_json
-    pred_path: ""        # /raid/exi/boreas-objects-v1/eric_viz_out/centerpoint_nus/preds
-    notes: nuScenes CenterPoint voxel0075+DCN, 10-class
+    pred_path: /raid/exi/boreas-objects-v1/eric_viz_out/centerpoint_nus/preds
+    notes: nuScenes CenterPoint voxel0075+DCN, 10-class — phase1 4-clip pilot
 
   - name: centerpoint_pillar_nus
     group: mmdet3d-single
@@ -34,20 +34,20 @@ models:
   - name: bevfusion_lidar_nus
     group: mmdet3d-single
     pred_format: per_frame_json
-    pred_path: ""
-    notes: BEVFusion lidar-only, nuScenes
+    pred_path: /raid/exi/boreas-objects-v1/eric_viz_out/bevfusion_lidar_nus/preds
+    notes: BEVFusion lidar-only, nuScenes — phase1 4-clip pilot
 
   - name: pointpillars_waymo_d5_car
     group: mmdet3d-single
     pred_format: per_frame_json
-    pred_path: ""
-    notes: PointPillars Waymo-D5 car-only
+    pred_path: /raid/exi/boreas-objects-v1/eric_viz_out/pointpillars_waymo_d5_car/preds
+    notes: PointPillars Waymo-D5 car-only — phase1 4-clip pilot
 
   - name: pv_rcnn_kitti
     group: mmdet3d-single
     pred_format: per_frame_json
-    pred_path: ""
-    notes: PV-RCNN KITTI 3-class (front-FOV)
+    pred_path: /raid/exi/boreas-objects-v1/eric_viz_out/pv_rcnn_kitti/preds
+    notes: PV-RCNN KITTI 3-class (front-FOV) — phase1 4-clip pilot
 
   - name: parta2_kitti_car
     group: mmdet3d-single
