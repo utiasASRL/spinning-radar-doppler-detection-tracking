@@ -35,6 +35,7 @@ def _wide_columns() -> List[Tuple[str, str]]:
     """List of (column_id, display_name) the wide table emits."""
     return [
         ("model",      "model"),
+        ("video",      "video"),
         ("group",      "group"),
         ("tracker",    "tracker"),
         ("ap_iou_25",  "AP@0.25"),
@@ -83,6 +84,7 @@ def _extract_row(r: dict, cls: str = "Car") -> dict:
 
     return {
         "model":      r["model"],
+        "video":      r.get("video_path") or "",  # link rendered in HTML cell
         "group":      r.get("group", ""),
         "tracker":    r.get("tracker_applied") or "(native)",
         "ap_iou_25":  _ap("0.25"),
@@ -112,7 +114,7 @@ def _extract_row(r: dict, cls: str = "Car") -> dict:
 
 # Per-column number kind for csv/html formatting.
 _COL_FMT = {
-    "model": "str", "group": "str", "tracker": "str",
+    "model": "str", "video": "str", "group": "str", "tracker": "str",
     "ap_iou_25": "float3", "ap_iou_50": "float3", "ap_iou_70": "float3",
     "ap_dist": "float3",
     "ap_0_30": "float3", "ap_30_50": "float3", "ap_50_75": "float3",
@@ -138,6 +140,9 @@ _LOWER_BETTER = {"fp", "fn", "idsw", "frag", "ml"}
 _COL_TOOLTIPS = {
     "model": "Model name from the registry. mmdet3d singles = standalone detectors; "
              "ms3d-* = MS3D++ ensemble variants; *+detzero = adds DetZero refiner.",
+    "video": "Click ▶ to open this model's pred-vs-GT BEV comparison video "
+             "(left panel: model predictions; right panel: ground truth) in a "
+             "new tab. Empty if no video was rendered.",
     "group": "Registry group. Lets you sort similar models together.",
     "tracker": "(native) = the model emits its own track IDs (MS3D's SimpleTrack, "
                "DetZero's tracker, etc.). simpletrack = we applied a post-hoc "
@@ -270,9 +275,19 @@ def _write_results_html(results: List[dict], path: Path, *, title: str) -> None:
             sort_val = row[c] if row[c] is not None else (
                 -1e18 if c in _HIGHER_BETTER else 1e18
             )
-            cells.append(
-                f'<td data-val="{sort_val}"{style}>{html.escape(txt)}</td>'
-            )
+            if c == "video":
+                # Render as a ▶ link to the local video file (opens in new tab).
+                if txt:
+                    cell_html = (f'<a href="{html.escape(txt)}" target="_blank" '
+                                 f'title="open {html.escape(Path(txt).name)}" '
+                                 f'style="text-decoration:none;font-size:1.2em">▶</a>')
+                else:
+                    cell_html = '<span style="color:#bbb">—</span>'
+                cells.append(f'<td data-val="0"{style}>{cell_html}</td>')
+            else:
+                cells.append(
+                    f'<td data-val="{sort_val}"{style}>{html.escape(txt)}</td>'
+                )
         body_rows.append("<tr>" + "".join(cells) + "</tr>")
     body_html = "\n".join(body_rows)
 
@@ -452,6 +467,32 @@ def main(argv=None) -> int:
             model_name=name,
         )
         r["group"] = m.get("group", "")
+
+        # Resolve video_path: registry entry can specify it explicitly, else
+        # discover by convention at /raid/exi/eval/boreas_objects_v1/videos/*/<name>/<name>_vs_gt.mp4.
+        # Stored as a path string relative to the HTML output dir if possible.
+        vp = m.get("video_path")
+        if not vp:
+            video_root = Path("/raid/exi/eval/boreas_objects_v1/videos")
+            for candidate in video_root.glob(f"*/{name}/{name}*_vs_gt.mp4"):
+                vp = str(candidate)
+                break
+        if vp:
+            vp_abs = Path(vp).resolve()
+            if vp_abs.is_file():
+                try:
+                    # Relative path from the report dir (out_dir) to the video,
+                    # so the link works when the user opens results.html locally.
+                    r["video_path"] = str(vp_abs.relative_to(out_dir.resolve(),
+                                                              walk_up=True))
+                except (ValueError, TypeError):
+                    # Python < 3.12 doesn't support walk_up; fall back to absolute.
+                    try:
+                        from os.path import relpath
+                        r["video_path"] = relpath(str(vp_abs), str(out_dir.resolve()))
+                    except Exception:
+                        r["video_path"] = str(vp_abs)
+
         results.append(r)
 
         (out_dir / f"{name}.json").write_text(
