@@ -32,20 +32,32 @@ class VideoBuilder:
         self.data, self.fps, self.bev_lim = data, fps, bev_lim
         self.score_thr, self.panels, self.box_color = score_thr, tuple(panels), box_color
 
-    def _camera_panel(self, frame_id: str, boxes: Boxes) -> np.ndarray:
-        img = self.data.camera_image(frame_id).copy()
+    def _draw_proj(self, img, boxes: Boxes, color):
         for uv in boxes.project_to_image(self.data.lidar2img()):
-            # only draw if the box is in front (all corners have positive depth proxy)
             pts = uv.astype(int)
             for a, b in _EDGES:
-                cv2.line(img, tuple(pts[a]), tuple(pts[b]), self.box_color, 2, cv2.LINE_AA)
+                cv2.line(img, tuple(pts[a]), tuple(pts[b]), color, 2, cv2.LINE_AA)
+
+    def _camera_panel(self, frame_id, boxes, gt_boxes=None) -> np.ndarray:
+        img = self.data.camera_image(frame_id).copy()
+        if gt_boxes is not None:
+            self._draw_proj(img, gt_boxes, (0, 255, 0))           # GT green
+            self._draw_proj(img, boxes, (255, 140, 58))           # pred blue (BGR)
+        else:
+            self._draw_proj(img, boxes, self.box_color)
         return img
 
-    def _bev_panel(self, frame_id: str, boxes: Boxes) -> np.ndarray:
+    def _bev_panel(self, frame_id, boxes, gt_boxes=None) -> np.ndarray:
         pts = self.data.points(frame_id)
         fig, ax = plt.subplots(figsize=(8, 8), dpi=100)
         ax.scatter(pts[:, 0], pts[:, 1], s=0.2, c="0.55", linewidths=0)
-        boxes.render_bev(ax, color="#00ff00", label_ids=True)
+        if gt_boxes is not None:
+            gt_boxes.render_bev(ax, color="#00ff00")              # GT green
+            boxes.render_bev(ax, color="#3a8cff", label_ids=True)  # pred blue
+            ax.text(0.02, 0.985, "GT", color="#00ff00", transform=ax.transAxes, va="top", weight="bold")
+            ax.text(0.02, 0.95, "PRED", color="#3a8cff", transform=ax.transAxes, va="top", weight="bold")
+        else:
+            boxes.render_bev(ax, color="#00ff00", label_ids=True)
         ax.plot(0, 0, marker="x", color="red", markersize=8, mew=2)
         ax.set_xlim(-self.bev_lim, self.bev_lim); ax.set_ylim(-self.bev_lim, self.bev_lim)
         ax.set_aspect("equal"); ax.set_facecolor("black")
@@ -54,27 +66,28 @@ class VideoBuilder:
         fig.subplots_adjust(left=0.08, right=0.96, top=0.94, bottom=0.06)
         buf = io.BytesIO(); fig.savefig(buf, format="png", facecolor="black"); plt.close(fig)
         buf.seek(0)
-        arr = cv2.imdecode(np.frombuffer(buf.read(), np.uint8), cv2.IMREAD_COLOR)
-        return arr
+        return cv2.imdecode(np.frombuffer(buf.read(), np.uint8), cv2.IMREAD_COLOR)
 
-    def render_frame(self, frame_id: str, boxes: Boxes) -> np.ndarray:
+    def render_frame(self, frame_id: str, boxes: Boxes, gt_boxes: Boxes = None) -> np.ndarray:
         boxes = boxes.filter_by_score(self.score_thr)
         imgs = []
         if "camera" in self.panels:
-            imgs.append(self._camera_panel(frame_id, boxes))
+            imgs.append(self._camera_panel(frame_id, boxes, gt_boxes))
         if "bev" in self.panels:
-            imgs.append(self._bev_panel(frame_id, boxes))
+            imgs.append(self._bev_panel(frame_id, boxes, gt_boxes))
         h = min(im.shape[0] for im in imgs)
         imgs = [cv2.resize(im, (int(im.shape[1] * h / im.shape[0]), h)) for im in imgs]
         return np.concatenate(imgs, axis=1) if len(imgs) > 1 else imgs[0]
 
     def build(self, labels: Dict[str, Boxes], out_path: str,
-              frame_ids: Optional[Sequence[str]] = None) -> str:
+              frame_ids: Optional[Sequence[str]] = None,
+              gt: Optional[Dict[str, Boxes]] = None) -> str:
         fids = list(frame_ids) if frame_ids is not None else sorted(labels, key=int)
         out_path = Path(out_path); out_path.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory() as td:
             for i, fid in enumerate(fids):
-                frame = self.render_frame(fid, labels.get(fid, Boxes.empty()))
+                gtb = gt.get(fid) if gt else None
+                frame = self.render_frame(fid, labels.get(fid, Boxes.empty()), gtb)
                 cv2.imwrite(f"{td}/{i:06d}.jpg", frame)
             subprocess.run(["ffmpeg", "-y", "-framerate", str(self.fps), "-i", f"{td}/%06d.jpg",
                             "-pix_fmt", "yuv420p", "-c:v", "libx264", "-crf", "20", str(out_path)],

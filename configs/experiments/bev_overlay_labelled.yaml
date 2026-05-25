@@ -1,0 +1,19 @@
+# BEV pred(blue)+GT(green) overlay on a labelled test clip. Uses the center model.
+# Run: lidar_gt.cli video --config configs/experiments/bev_overlay_labelled.yaml
+name: bev_overlay_center_test
+data:
+  root: /raid/exi/
+  clip: boreas-objects-v1
+  start_ts: 1598987772079070     # clip_test_000 window
+  end_ts:   1598987827664224
+  require_gt: true
+labeler:
+  strategy: single
+  model: center_pvrcnn_mc_test
+  tracker: {dist_threshold: 4.0, min_birth_score: 0.7, max_age: 12, track_class: Vehicle}
+video:
+  panels: [bev]
+  overlay_gt: true
+  fps: 5
+  score_thr: 0.5
+  out: /raid/exi/eval/boreas_objects_v1/videos/bev_overlay_center_test.mp4

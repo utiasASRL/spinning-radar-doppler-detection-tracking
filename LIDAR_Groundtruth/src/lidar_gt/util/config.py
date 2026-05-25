@@ -42,6 +42,7 @@ class VideoCfg:
     fps: int = 10
     score_thr: float = 0.3
     bev_lim: float = 80.0
+    overlay_gt: bool = False          # overlay GT (green) vs pred (blue); needs labelled data
     out: Optional[str] = None
 
 

@@ -5,7 +5,7 @@ our modifications so the environment is reproducible.
 
 ## mmdetection3d
 - Upstream commit: 962f0937
-- `mmdetection3d.patch` — apply with: `git -C LIDAR_Groundtruth/mmdetection3d apply ../../patches/mmdetection3d.patch`
+- `mmdetection3d.patch` — apply with: `git -C LIDAR_Groundtruth/third_party/mmdetection3d apply ../../../patches/mmdetection3d.patch`
 - (Currently empty — we vendored it unmodified; build via `pip install -e .` in the openmmlab env.)
 
 ## MS3D

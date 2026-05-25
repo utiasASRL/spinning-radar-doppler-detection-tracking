@@ -57,12 +57,13 @@ def cmd_evaluate(cfg, registry):
 
 
 def cmd_video(cfg, registry):
-    data = _data(cfg.data)
+    data = _data(cfg.data, require_gt=cfg.video.overlay_gt or cfg.data.require_gt)
     fids = _frames(data, cfg.data)
     labels = _labeler(cfg.labeler, registry).label(data, fids)
+    gt = {f: data.gt_boxes(f) for f in fids} if cfg.video.overlay_gt else None
     vb = VideoBuilder(data, fps=cfg.video.fps, bev_lim=cfg.video.bev_lim,
                       score_thr=cfg.video.score_thr, panels=cfg.video.panels)
-    out = vb.build(labels, cfg.video.out, fids)
+    out = vb.build(labels, cfg.video.out, fids, gt=gt)
     print(f"wrote {out}")
     return out
 
