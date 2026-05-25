@@ -24,3 +24,11 @@ our modifications so the environment is reproducible.
 ## Environment
 - `openmmlab` conda env — runs mmdetection3d + our lidar_gt package
 - `ms3d` conda env — runs MS3D (PyTorch 1.8.1+cu111, spconv-cu111, OpenPCDet pcdet, mot_3d tracker)
+
+## pyboreas (vendored, gitignored)
+- Upstream: https://github.com/utiasASRL/pyboreas
+- Reproduce: `git clone https://github.com/utiasASRL/pyboreas LIDAR_Groundtruth/third_party/pyboreas`
+  then `pip install -e LIDAR_Groundtruth/third_party/pyboreas` into the env running `lidar_gt`.
+- Used as the canonical backend for data loading, bounding-box geometry/rendering,
+  and detection (KITTI-style 3D mAP) eval. Fixes the historical yaw-sign bug by
+  using pyboreas's box construction.

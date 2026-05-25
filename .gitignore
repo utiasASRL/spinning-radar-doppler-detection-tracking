@@ -31,3 +31,9 @@ LIDAR_Groundtruth/src/outputs/
 *.swp
 .idea/
 .vscode/
+
+# Vendored pyboreas (reproduce via clone — see patches/README.md)
+LIDAR_Groundtruth/third_party/pyboreas/
+
+# Generated exercise outputs
+exercises/out/
