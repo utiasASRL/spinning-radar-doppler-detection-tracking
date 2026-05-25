@@ -412,6 +412,8 @@ def main(argv=None) -> int:
                    help="Restrict to one group (e.g. 'ms3d-ensemble').")
     p.add_argument("--only-name", default=None,
                    help="Restrict to one model name.")
+    p.add_argument("--name-list", default=None,
+                   help="Comma-separated whitelist of model names to score.")
     p.add_argument("--classes", default="Car")
     p.add_argument("--no-tracking", action="store_true")
     p.add_argument("--apply-tracker", choices=("simpletrack",), default=None,
@@ -428,6 +430,9 @@ def main(argv=None) -> int:
         registry = [m for m in registry if m.get("group") == args.only_group]
     if args.only_name:
         registry = [m for m in registry if m.get("name") == args.only_name]
+    if args.name_list:
+        wl = {n.strip() for n in args.name_list.split(",") if n.strip()}
+        registry = [m for m in registry if m.get("name") in wl]
 
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -451,6 +456,12 @@ def main(argv=None) -> int:
         elif m["pred_format"] == "per_frame_json":
             if "yaw_offset_rad" in m:
                 pred_kwargs["yaw_offset_rad"] = float(m["yaw_offset_rad"])
+        # Optional per-entry threshold overrides (used for @thr=X variants).
+        runner_kwargs = {}
+        if "min_pred_score" in m:
+            runner_kwargs["min_pred_score"] = float(m["min_pred_score"])
+        if "tracking_min_pred_score" in m:
+            runner_kwargs["tracking_min_pred_score"] = float(m["tracking_min_pred_score"])
         print(f"[run_all] scoring {name}", file=sys.stderr)
         r = runner.evaluate_run(
             gt_root=args.gt_root,
@@ -465,6 +476,7 @@ def main(argv=None) -> int:
                 if args.apply_tracker else None
             ),
             model_name=name,
+            **runner_kwargs,
         )
         r["group"] = m.get("group", "")
 

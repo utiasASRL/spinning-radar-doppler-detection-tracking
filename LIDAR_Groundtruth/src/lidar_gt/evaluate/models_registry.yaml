@@ -127,7 +127,7 @@ models:
   - name: ms3d_expB
     group: ms3d-ensemble
     pred_format: ms3d_pkl
-    pred_path: ""
+    pred_path: /home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/tools/cfgs/target_custom/label_generation/round1_objects/ms3d_expB/ps_labels/final_ps_dict.pkl
     shift_z: 2.0
     notes: 7 detectors equal weight
 
@@ -141,21 +141,21 @@ models:
   - name: ms3d_expD
     group: ms3d-ensemble
     pred_format: ms3d_pkl
-    pred_path: ""
+    pred_path: /home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/tools/cfgs/target_custom/label_generation/round1_objects/ms3d_expD/ps_labels/final_ps_dict.pkl
     shift_z: 2.0
     notes: no Waymo VoxelRCNN; PP=3/L=2/N=1
 
   - name: ms3d_v1_pvrcnn_lyft_nus
     group: ms3d-ablation
     pred_format: ms3d_pkl
-    pred_path: ""
+    pred_path: /home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/tools/cfgs/target_custom/label_generation/round1_objects/ms3d_v1_pvrcnn_lyft_nus/ps_labels/final_ps_dict.pkl
     shift_z: 2.0
     notes: 3-source (Lyft + nuScenes + Waymo PV-RCNN++)
 
   - name: ms3d_v2_voxelrcnn_lyft_nus
     group: ms3d-ablation
     pred_format: ms3d_pkl
-    pred_path: ""
+    pred_path: /home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/tools/cfgs/target_custom/label_generation/round1_objects/ms3d_v2_voxelrcnn_lyft_nus/ps_labels/final_ps_dict.pkl
     shift_z: 2.0
     notes: 3-source (Lyft + nuScenes + Waymo VoxelRCNN)
 
@@ -180,6 +180,27 @@ models:
     shift_z: 2.0
     notes: Path 2 — MS3D SimpleTrack tracks -> DetZero GRM+PRM refiner -> ms3d-format pkl
 
+  - name: ms3d_plus_detzero_grm_only
+    group: ms3d-detzero
+    pred_format: ms3d_pkl
+    pred_path: /raid/exi/eval/boreas_objects_v1/_debug/ms3d_plus_grm_only.pkl
+    shift_z: 2.0
+    notes: ms3d_plus tracks + DetZero GRM (size refinement only); PRM crashed, this is the partial run
+
+  - name: ms3d_plus_detzero_grm_prm
+    group: ms3d-detzero
+    pred_format: ms3d_pkl
+    pred_path: /raid/exi/eval/boreas_objects_v1/_debug/ms3d_plus_grm_prm.pkl
+    shift_z: 2.0
+    notes: ms3d_plus tracks + DetZero GRM + PRM (full refiner) after truncating tracks >200 frames
+
+  - name: ms3d_plus_detzero_grm_prm_v2
+    group: ms3d-detzero
+    pred_format: ms3d_pkl
+    pred_path: /raid/exi/eval/boreas_objects_v1/_debug/ms3d_plus_grm_prm_v2.pkl
+    shift_z: 2.0
+    notes: "DetZero v2 combiner: no KF propagation, keeps MS3D score distribution, refines geometry+position only where matched"
+
   - name: ms3d_plus_detzero_tracker_refiner
     group: ms3d-detzero
     pred_format: ms3d_pkl
@@ -202,3 +223,45 @@ models:
     pred_path: ""
     shift_z: 2.0
     notes: DetZero with restored POST_PROCESS + finite DEATH_AGE + Q-cap
+
+  # ===== Tier 5: confidence-threshold operating points =====
+  # Same predictions as the base model, scored with min_pred_score (detection
+  # prefilter) and tracking_min_pred_score both lifted to a runtime operating
+  # point. AP curves are truncated (drops mechanically); FP and MOTA reflect
+  # what production would see.
+
+  - name: pvrcnn_plusplus_anchor_s4@thr=0.3
+    group: thr-sweep
+    pred_format: openpcdet_pkl
+    pred_path: /home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/output/model_zoo/waymo_pretrained/cfgs/waymo_pv_rcnn_plusplus_resnet_anchorhead_4f_xyzt_allcls/default/eval/epoch_4/val/waymopv4xyzt_custom4xyzt_notta_objects/result.pkl
+    shift_z: 2.0
+    min_pred_score: 0.3
+    tracking_min_pred_score: 0.3
+    notes: pvrcnn++ anchor s4 at min_pred_score=0.3 + tracking_min_pred_score=0.3
+
+  - name: pvrcnn_plusplus_anchor_s4@thr=0.5
+    group: thr-sweep
+    pred_format: openpcdet_pkl
+    pred_path: /home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/output/model_zoo/waymo_pretrained/cfgs/waymo_pv_rcnn_plusplus_resnet_anchorhead_4f_xyzt_allcls/default/eval/epoch_4/val/waymopv4xyzt_custom4xyzt_notta_objects/result.pkl
+    shift_z: 2.0
+    min_pred_score: 0.5
+    tracking_min_pred_score: 0.5
+    notes: pvrcnn++ anchor s4 at both thresholds 0.5 (production operating point)
+
+  - name: ms3d_plus_baseline@thr=0.3
+    group: thr-sweep
+    pred_format: ms3d_pkl
+    pred_path: /home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/tools/cfgs/target_custom/label_generation/round1_objects/ms3d_plus/ps_labels/final_ps_dict.pkl
+    shift_z: 2.0
+    min_pred_score: 0.3
+    tracking_min_pred_score: 0.3
+    notes: ms3d_plus_baseline at both thresholds 0.3
+
+  - name: ms3d_plus_baseline@thr=0.5
+    group: thr-sweep
+    pred_format: ms3d_pkl
+    pred_path: /home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/tools/cfgs/target_custom/label_generation/round1_objects/ms3d_plus/ps_labels/final_ps_dict.pkl
+    shift_z: 2.0
+    min_pred_score: 0.5
+    tracking_min_pred_score: 0.5
+    notes: ms3d_plus_baseline at both thresholds 0.5

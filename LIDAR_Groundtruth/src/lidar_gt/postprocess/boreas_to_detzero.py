@@ -168,8 +168,12 @@ def build_detzero_inputs(
     shift_coor_z: float = 2.0,
     enlarge_scale: float = 1.1,
     min_track_len: int = 2,
+    max_track_len: int = 200,
     only_frames: Optional[Iterable[str]] = None,
 ) -> None:
+    # DetZero PRM crashes when len(traj) > QUERY_NUM (=200): its dataset class
+    # tries np.zeros((QUERY_NUM - box_num, ...)) and gets a negative dim. Cap
+    # long tracks by evenly subsampling to max_track_len frames.
     """Build DetZero per-class per-seq pkls under `out_root/refining/{class}/`."""
     fid_to_info, poses, seq_name = load_boreas_seq(seq_dir)
     sample_idx_to_fid = {info["sample_idx"]: fid for fid, info in fid_to_info.items()}
@@ -227,6 +231,9 @@ def build_detzero_inputs(
             if len(records) < min_track_len:
                 n_dropped += 1
                 continue
+            if len(records) > max_track_len:
+                idxs = np.linspace(0, len(records) - 1, max_track_len, dtype=int)
+                records = [records[i] for i in idxs]
 
             obj_id = int(tid) + offset
 
@@ -311,6 +318,8 @@ def main() -> None:
                    help="Box enlargement for point cropping (DetZero default 1.1)")
     p.add_argument("--min-track-len", type=int, default=2,
                    help="Drop tracks with fewer than this many frames in window")
+    p.add_argument("--max-track-len", type=int, default=200,
+                   help="Cap track length to this (DetZero PRM crashes >QUERY_NUM=200)")
     args = p.parse_args()
 
     only_frames = None
@@ -331,6 +340,7 @@ def main() -> None:
         shift_coor_z=args.shift_coor_z,
         enlarge_scale=args.enlarge_scale,
         min_track_len=args.min_track_len,
+        max_track_len=args.max_track_len,
         only_frames=only_frames,
     )
 

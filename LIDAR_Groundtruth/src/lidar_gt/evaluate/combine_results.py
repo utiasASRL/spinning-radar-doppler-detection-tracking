@@ -43,10 +43,33 @@ PHASE_ORDER = [
 ]
 
 
+def _load_video_manifest(results_root: Path) -> Dict[str, str]:
+    """Optional manifest mapping model_name -> video path (abs or relative to
+    results_root). Lets us attach videos to rows whose phase CSV lacks a video
+    column (sweep/ablation outputs). Format: CSV with columns model,video."""
+    manifest_path = results_root / "video_manifest.csv"
+    out: Dict[str, str] = {}
+    if not manifest_path.is_file():
+        return out
+    with open(manifest_path) as f:
+        for r in csv.DictReader(f):
+            model = (r.get("model") or "").strip()
+            vid = (r.get("video") or "").strip()
+            if not model or not vid:
+                continue
+            p = Path(vid)
+            if not p.is_absolute():
+                p = (results_root / vid).resolve()
+            if p.is_file():
+                out[model] = str(p)
+    return out
+
+
 def _collect_rows(results_root: Path) -> List[Dict[str, str]]:
     """Walk results_root for every */results.csv and union the rows."""
     rows: List[Dict[str, str]] = []
     seen = set()  # (model_name, phase) — dedupe across re-runs
+    manifest = _load_video_manifest(results_root)
 
     # Stable order: known phases first, then anything else.
     phase_dirs = []
@@ -81,7 +104,11 @@ def _collect_rows(results_root: Path) -> List[Dict[str, str]]:
                         r["video"] = str(abs_video)
                     else:
                         r["video"] = ""
-                key = (r.get("model", ""), phase)
+                # Manifest override (attaches videos to rows whose CSV lacks one).
+                model_name = r.get("model", "")
+                if model_name in manifest:
+                    r["video"] = manifest[model_name]
+                key = (model_name, phase)
                 if key in seen:
                     continue
                 seen.add(key)
@@ -128,9 +155,14 @@ def _row_value(r: Dict[str, str], col_id: str):
     if raw in ("", "—", "n/a"):
         return None
     if col_id == "coverage":
-        # "9.7%" -> 0.097
+        # Accept both "9.7%" and raw decimal "0.0965"
         try:
-            return float(raw.rstrip("%")) / 100.0
+            if raw.endswith("%"):
+                return float(raw[:-1]) / 100.0
+            v = float(raw)
+            # Some writers emit fractions (0.097), others emit percentages (9.7).
+            # Heuristic: values <= 1.0 are fractions; > 1.0 are already-percent.
+            return v if v <= 1.0 else v / 100.0
         except ValueError:
             return None
     kind = _COL_FMT[col_id]

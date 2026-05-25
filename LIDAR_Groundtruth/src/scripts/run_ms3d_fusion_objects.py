@@ -82,6 +82,11 @@ VARIANTS = {
         # 3-source: Lyft + nuScenes + Waymo VoxelRCNN
         "include": {"lyft": 1, "nuscenes": 1, "waymo": 1},
     },
+    "ms3d_v3_pvrcnn_lyft_nus_321": {
+        # Apples-to-apples sibling of ms3d_plus: same 3:2:1 weights but
+        # swap Waymo VoxelRCNN -> Waymo PV-RCNN++
+        "include": {"waymo_pvrcnn": 3, "lyft": 2, "nuscenes": 1},
+    },
 }
 
 

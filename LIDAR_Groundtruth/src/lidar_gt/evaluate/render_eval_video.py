@@ -51,6 +51,9 @@ def render_eval_video(
         pred_kwargs["frame_id_whitelist"] = set(gt.keys())
         if yaw_offset_rad != 0:
             pred_kwargs["yaw_offset_rad"] = yaw_offset_rad
+    elif pred_format in ("ms3d_pkl", "openpcdet_pkl"):
+        # SHIFT_COOR z=+2 undo is the default in those adapters; expose if needed.
+        pass
     preds = pred_adapters.load(pred_format, str(pred_path), **pred_kwargs)
 
     frames = sorted(set(gt.keys()) & set(preds.keys()), key=lambda s: int(s))
@@ -138,7 +141,8 @@ def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="lidar_gt.evaluate.render_eval_video")
     p.add_argument("--gt-root", required=True)
     p.add_argument("--pred-path", required=True)
-    p.add_argument("--pred-format", required=True, choices=("ms3d_pkl", "per_frame_json"))
+    p.add_argument("--pred-format", required=True,
+                   choices=("ms3d_pkl", "per_frame_json", "openpcdet_pkl"))
     p.add_argument("--out-dir", required=True)
     p.add_argument("--model-name", default="model")
     p.add_argument("--frame-list", default=None,
