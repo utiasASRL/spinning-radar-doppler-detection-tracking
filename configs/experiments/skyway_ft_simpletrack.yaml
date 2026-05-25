@@ -1,0 +1,18 @@
+# FT PV-RCNN++ + SimpleTrack(default) on the OOD skyway clip, frames 200-400.
+# Reproduces the eric_viz_out/ft_simpletrack video via: lidar_gt.cli video.
+name: skyway_ft_simpletrack
+data:
+  root: /raid/exi/
+  clip: boreas-2024-12-04-11-45
+  start_ts: 1733330751227661       # clip frame ~196 (4 leading sweeps before output 200)
+  end_ts:   1733330772445435       # clip frame ~400
+  frame_range: [4, 205]            # -> output frames 200-400
+labeler:
+  strategy: single
+  model: ft_pvrcnn_anchor_skyway
+  tracker: {dist_threshold: 2.5, min_birth_score: 0.3, max_age: 12, track_class: Vehicle}
+video:
+  panels: [camera, bev]
+  fps: 10
+  score_thr: 0.3
+  out: /raid/exi/boreas-2024-12-04-11-45/eric_viz_out/ft_simpletrack_cli/video.mp4

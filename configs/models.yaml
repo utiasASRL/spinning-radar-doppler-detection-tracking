@@ -1,0 +1,9 @@
+# Model registry: name -> {format, path, kwargs}. detectors.py resolves these.
+# format: openpcdet_pkl | ms3d_pkl | per_frame_json
+ft_pvrcnn_anchor_test:        # fine-tuned PV-RCNN++ anchor, in-domain test clips
+  format: openpcdet_pkl
+  path: /home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/output/target_custom/boreas_finetune_pv_rcnn_plusplus_anchorhead_4f/finetune_ep12_testsplit/eval/epoch_12/test/default/result.pkl
+
+ft_pvrcnn_anchor_skyway:      # same model, OOD skyway clip (NMS 0.2)
+  format: openpcdet_pkl
+  path: /home/exi/Desktop/Eric_X_UTIAS_2026/LIDAR_Groundtruth/third_party/MS3D/output/target_custom/boreas_finetune_pv_rcnn_plusplus_anchorhead_4f/skyway_ft_nms02/eval/epoch_12/train/default/result.pkl

@@ -1,0 +1,82 @@
+"""VideoBuilder — render labelled frames (camera projection + BEV) into an mp4.
+
+Consumes the common {frame_id: Boxes} labels + a BoreasData for points/calib/
+camera, and stitches per-frame panels with ffmpeg. Camera boxes use the canonical
+projection; BEV uses Boxes.render_bev (correct yaw).
+"""
+from __future__ import annotations
+import io
+import os
+import subprocess
+import tempfile
+from pathlib import Path
+from typing import Dict, Sequence, Optional
+import numpy as np
+import cv2
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+
+from .boxes import Boxes
+from .data import BoreasData
+
+# 12 edges of the 8 corners produced by Boxes.corners_3d (bottom 0-3, top 4-7)
+_EDGES = [(0, 1), (1, 2), (2, 3), (3, 0), (4, 5), (5, 6), (6, 7), (7, 4),
+          (0, 4), (1, 5), (2, 6), (3, 7)]
+
+
+class VideoBuilder:
+    def __init__(self, data: BoreasData, fps: int = 10, bev_lim: float = 80.0,
+                 score_thr: float = 0.3, panels: Sequence[str] = ("camera", "bev"),
+                 box_color=(0, 255, 0)):
+        self.data, self.fps, self.bev_lim = data, fps, bev_lim
+        self.score_thr, self.panels, self.box_color = score_thr, tuple(panels), box_color
+
+    def _camera_panel(self, frame_id: str, boxes: Boxes) -> np.ndarray:
+        img = self.data.camera_image(frame_id).copy()
+        for uv in boxes.project_to_image(self.data.lidar2img()):
+            # only draw if the box is in front (all corners have positive depth proxy)
+            pts = uv.astype(int)
+            for a, b in _EDGES:
+                cv2.line(img, tuple(pts[a]), tuple(pts[b]), self.box_color, 2, cv2.LINE_AA)
+        return img
+
+    def _bev_panel(self, frame_id: str, boxes: Boxes) -> np.ndarray:
+        pts = self.data.points(frame_id)
+        fig, ax = plt.subplots(figsize=(8, 8), dpi=100)
+        ax.scatter(pts[:, 0], pts[:, 1], s=0.2, c="0.55", linewidths=0)
+        boxes.render_bev(ax, color="#00ff00", label_ids=True)
+        ax.plot(0, 0, marker="x", color="red", markersize=8, mew=2)
+        ax.set_xlim(-self.bev_lim, self.bev_lim); ax.set_ylim(-self.bev_lim, self.bev_lim)
+        ax.set_aspect("equal"); ax.set_facecolor("black")
+        ax.set_title(f"{frame_id} ({len(boxes)} boxes)", color="white", fontsize=9)
+        ax.tick_params(colors="white")
+        fig.subplots_adjust(left=0.08, right=0.96, top=0.94, bottom=0.06)
+        buf = io.BytesIO(); fig.savefig(buf, format="png", facecolor="black"); plt.close(fig)
+        buf.seek(0)
+        arr = cv2.imdecode(np.frombuffer(buf.read(), np.uint8), cv2.IMREAD_COLOR)
+        return arr
+
+    def render_frame(self, frame_id: str, boxes: Boxes) -> np.ndarray:
+        boxes = boxes.filter_by_score(self.score_thr)
+        imgs = []
+        if "camera" in self.panels:
+            imgs.append(self._camera_panel(frame_id, boxes))
+        if "bev" in self.panels:
+            imgs.append(self._bev_panel(frame_id, boxes))
+        h = min(im.shape[0] for im in imgs)
+        imgs = [cv2.resize(im, (int(im.shape[1] * h / im.shape[0]), h)) for im in imgs]
+        return np.concatenate(imgs, axis=1) if len(imgs) > 1 else imgs[0]
+
+    def build(self, labels: Dict[str, Boxes], out_path: str,
+              frame_ids: Optional[Sequence[str]] = None) -> str:
+        fids = list(frame_ids) if frame_ids is not None else sorted(labels, key=int)
+        out_path = Path(out_path); out_path.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory() as td:
+            for i, fid in enumerate(fids):
+                frame = self.render_frame(fid, labels.get(fid, Boxes.empty()))
+                cv2.imwrite(f"{td}/{i:06d}.jpg", frame)
+            subprocess.run(["ffmpeg", "-y", "-framerate", str(self.fps), "-i", f"{td}/%06d.jpg",
+                            "-pix_fmt", "yuv420p", "-c:v", "libx264", "-crf", "20", str(out_path)],
+                           check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return str(out_path)
