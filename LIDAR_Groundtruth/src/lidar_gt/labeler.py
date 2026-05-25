@@ -85,7 +85,6 @@ class MS3DEnsembleLabeler:
         if self.tracker is not None:
             preds = self.tracker.track(frame_ids, preds, {f: data.pose(f) for f in frame_ids})
         if self.refiner and self.refiner.get("xyz"):
-            from lidar_gt.postprocess.classical_track_refiner import refine_tracked_preds  # reuse
             preds = _refine_xyz(preds, self.refiner.get("smoothing", 0.02))
         return preds
 

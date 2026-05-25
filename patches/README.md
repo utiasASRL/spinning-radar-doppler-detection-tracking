@@ -32,3 +32,12 @@ our modifications so the environment is reproducible.
 - Used as the canonical backend for data loading, bounding-box geometry/rendering,
   and detection (KITTI-style 3D mAP) eval. Fixes the historical yaw-sign bug by
   using pyboreas's box construction.
+
+## Run configs are now ephemeral (not patched)
+As of the pyboreas deep-module refactor, MS3D `ps_config.yaml` and
+`ensemble_detections.txt` are GENERATED at runtime by `lidar_gt.labeler`
+(MS3DEnsembleLabeler) into a scratch `runs/` dir from the experiment YAML in
+`configs/experiments/`. Do NOT add `label_generation/*/cfgs/` files to ms3d.patch.
+The patch should carry only genuine MS3D source edits (e.g. hardcoded-path fixes);
+the embedded config entries in the current patch are legacy and can be dropped on
+the next regeneration.
