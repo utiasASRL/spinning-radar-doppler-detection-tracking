@@ -1,0 +1,146 @@
+"""Boxes — the common box representation that flows through the whole system.
+
+A `Boxes` holds a set of 3D boxes for one frame as an (N,7) array
+`[x, y, z, l, w, h, yaw]` plus optional per-box `scores`, `labels`, `track_ids`.
+It knows geometry (corners, transform, projection, rendering) but nothing about
+where the boxes came from or what they mean — detectors/labeler/eval/video all
+produce and consume `Boxes`.
+
+Orientation uses the canonical Boreas convention (via :mod:`util.transforms`,
+which delegates to pyboreas), so box corners rotate the correct way — this is
+where the historical yaw-sign bug is fixed.
+"""
+from __future__ import annotations
+from typing import Optional, Sequence
+import numpy as np
+
+from .util.transforms import yaw_to_rot2d, yaw_to_rot, rot_to_yaw, transform_points
+
+
+class Boxes:
+    def __init__(self, boxes, scores=None, labels=None, track_ids=None):
+        self.boxes = np.asarray(boxes, dtype=np.float64).reshape(-1, 7)
+        n = len(self.boxes)
+        self.scores = np.ones(n) if scores is None else np.asarray(scores, dtype=np.float64).reshape(n)
+        self.labels = (np.array(["Vehicle"] * n, dtype=object) if labels is None
+                       else np.asarray(labels, dtype=object).reshape(n))
+        self.track_ids = (np.full(n, -1, dtype=np.int64) if track_ids is None
+                          else np.asarray(track_ids, dtype=np.int64).reshape(n))
+
+    # ---- constructors -------------------------------------------------------
+    @classmethod
+    def empty(cls) -> "Boxes":
+        return cls(np.zeros((0, 7)))
+
+    @classmethod
+    def from_pyboreas(cls, bbs) -> "Boxes":
+        """Build from a pyboreas BoundingBoxes object."""
+        if not bbs.bbs:
+            return cls.empty()
+        arr, sc, lab, tids = [], [], [], []
+        for bb in bbs.bbs:
+            x, y, z = bb.pos.ravel()[:3]
+            l, w, h = bb.extent.ravel()[:3]
+            arr.append([x, y, z, l, w, h, rot_to_yaw(bb.rot)])
+            s = getattr(bb, "score", None)
+            sc.append(1.0 if (s is None or s < 0) else float(s))   # GT has score -1; treat as 1.0
+            lab.append(bb.label)
+            uid = getattr(bb, "uuid", None)
+            tids.append(int(uid) if isinstance(uid, (int, np.integer)) else
+                        (int(str(uid).replace("-", "")[:15], 16) % (2**31) if uid else -1))
+        return cls(np.array(arr), scores=sc, labels=lab, track_ids=tids)
+
+    def to_pyboreas(self):
+        """Build a pyboreas BoundingBoxes (correct yaw convention) for eval/projection."""
+        from pyboreas.data.bounding_boxes import BoundingBoxes, BoundingBox
+        from .util.transforms import yaw_to_rot
+        bbs = BoundingBoxes()
+        for i, b in enumerate(self.boxes):
+            pos = np.array([b[0], b[1], b[2]], dtype=np.float64).reshape(3, 1)
+            ext = np.array([b[3], b[4], b[5]], dtype=np.float64).reshape(3, 1)
+            bbs.bbs.append(BoundingBox(pos, ext, yaw_to_rot(b[6]), str(self.labels[i]),
+                                       score=float(self.scores[i])))
+        return bbs
+
+    # ---- access -------------------------------------------------------------
+    def __len__(self) -> int:
+        return len(self.boxes)
+
+    def __getitem__(self, mask) -> "Boxes":
+        return Boxes(self.boxes[mask], self.scores[mask], self.labels[mask], self.track_ids[mask])
+
+    @property
+    def centers(self) -> np.ndarray:
+        return self.boxes[:, :3]
+
+    @property
+    def yaws(self) -> np.ndarray:
+        return self.boxes[:, 6]
+
+    # ---- geometry (canonical convention) ------------------------------------
+    def corners_bev(self) -> np.ndarray:
+        """(N,4,2) BEV corners in the lidar frame. c_l = o_l + C_lo @ c_o."""
+        out = np.zeros((len(self), 4, 2))
+        for i, b in enumerate(self.boxes):
+            x, y, _, l, w, _, yaw = b
+            half = np.array([[l / 2, w / 2], [l / 2, -w / 2], [-l / 2, -w / 2], [-l / 2, w / 2]])
+            C_lo = yaw_to_rot2d(yaw)                      # canonical (pyboreas) convention
+            out[i] = np.array([x, y]) + (C_lo @ half.T).T
+        return out
+
+    def corners_3d(self) -> np.ndarray:
+        """(N,8,3) 3D corners in the lidar frame (bottom 4 then top 4)."""
+        out = np.zeros((len(self), 8, 3))
+        for i, b in enumerate(self.boxes):
+            x, y, z, l, w, h, yaw = b
+            xs = np.array([l / 2, l / 2, -l / 2, -l / 2])
+            ys = np.array([w / 2, -w / 2, -w / 2, w / 2])
+            base = np.stack([np.concatenate([xs, xs]), np.concatenate([ys, ys]),
+                             np.concatenate([np.full(4, -h / 2), np.full(4, h / 2)])], axis=1)
+            C = yaw_to_rot(yaw)
+            out[i] = np.array([x, y, z]) + (C @ base.T).T
+        return out
+
+    # ---- transforms / filters ----------------------------------------------
+    def transform(self, T: np.ndarray) -> "Boxes":
+        """Rigid-transform centres by 4x4 T and rotate yaw accordingly."""
+        new = self.boxes.copy()
+        new[:, :3] = transform_points(T, self.boxes[:, :3])
+        dyaw = rot_to_yaw(np.asarray(T)[:3, :3])
+        new[:, 6] = self.boxes[:, 6] + dyaw
+        return Boxes(new, self.scores, self.labels, self.track_ids)
+
+    def filter_by_score(self, thr: float) -> "Boxes":
+        return self[self.scores >= thr]
+
+    def filter_by_class(self, names: Sequence[str]) -> "Boxes":
+        return self[np.isin(self.labels, list(names))]
+
+    def shift_z(self, dz: float) -> "Boxes":
+        new = self.boxes.copy(); new[:, 2] += dz
+        return Boxes(new, self.scores, self.labels, self.track_ids)
+
+    # ---- rendering ----------------------------------------------------------
+    def render_bev(self, ax, color="#00ff00", lw=1.4, draw_heading=True, label_ids=False):
+        corners = self.corners_bev()
+        for i in range(len(self)):
+            poly = np.vstack([corners[i], corners[i][:1]])
+            ax.plot(poly[:, 0], poly[:, 1], color=color, linewidth=lw)
+            if draw_heading:
+                front = corners[i][[0, 1]].mean(axis=0)
+                ax.plot([self.boxes[i, 0], front[0]], [self.boxes[i, 1], front[1]],
+                        color=color, linewidth=lw * 0.7, alpha=0.8)
+            if label_ids and self.track_ids[i] >= 0:
+                ax.text(self.boxes[i, 0], self.boxes[i, 1], str(self.track_ids[i]),
+                        color=color, fontsize=5, ha="center", va="center")
+
+    def project_to_image(self, lidar2img: np.ndarray):
+        """Return a list of (8,2) pixel-corner arrays (one per box) for camera draw."""
+        P = np.asarray(lidar2img, dtype=np.float64)
+        out = []
+        for c in self.corners_3d():
+            h = np.concatenate([c, np.ones((8, 1))], axis=1)
+            uvw = (h @ P.T)
+            uv = uvw[:, :2] / np.clip(uvw[:, 2:3], 1e-6, None)
+            out.append(uv)
+        return out
