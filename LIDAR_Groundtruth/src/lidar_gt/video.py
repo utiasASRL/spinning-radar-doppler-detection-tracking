@@ -28,9 +28,10 @@ _EDGES = [(0, 1), (1, 2), (2, 3), (3, 0), (4, 5), (5, 6), (6, 7), (7, 4),
 class VideoBuilder:
     def __init__(self, data: BoreasData, fps: int = 10, bev_lim: float = 80.0,
                  score_thr: float = 0.3, panels: Sequence[str] = ("camera", "bev"),
-                 box_color=(0, 255, 0)):
+                 box_color=(0, 255, 0), classes: Sequence[str] = None):
         self.data, self.fps, self.bev_lim = data, fps, bev_lim
         self.score_thr, self.panels, self.box_color = score_thr, tuple(panels), box_color
+        self.classes = tuple(classes) if classes else None   # render only these classes (None=all)
 
     def _draw_proj(self, img, boxes: Boxes, color):
         for uv in boxes.project_to_image(self.data.lidar2img()):
@@ -70,6 +71,10 @@ class VideoBuilder:
 
     def render_frame(self, frame_id: str, boxes: Boxes, gt_boxes: Boxes = None) -> np.ndarray:
         boxes = boxes.filter_by_score(self.score_thr)
+        if self.classes:
+            boxes = boxes.filter_by_class(self.classes)
+            if gt_boxes is not None:
+                gt_boxes = gt_boxes.filter_by_class(self.classes)
         imgs = []
         if "camera" in self.panels:
             imgs.append(self._camera_panel(frame_id, boxes, gt_boxes))

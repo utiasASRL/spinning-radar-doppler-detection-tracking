@@ -62,7 +62,8 @@ def cmd_video(cfg, registry):
     labels = _labeler(cfg.labeler, registry).label(data, fids)
     gt = {f: data.gt_boxes(f) for f in fids} if cfg.video.overlay_gt else None
     vb = VideoBuilder(data, fps=cfg.video.fps, bev_lim=cfg.video.bev_lim,
-                      score_thr=cfg.video.score_thr, panels=cfg.video.panels)
+                      score_thr=cfg.video.score_thr, panels=cfg.video.panels,
+                      classes=cfg.video.classes)
     out = vb.build(labels, cfg.video.out, fids, gt=gt)
     print(f"wrote {out}")
     return out
