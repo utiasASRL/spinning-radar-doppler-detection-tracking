@@ -34,10 +34,18 @@ class VideoBuilder:
         self.classes = tuple(classes) if classes else None   # render only these classes (None=all)
 
     def _draw_proj(self, img, boxes: Boxes, color):
-        for uv in boxes.project_to_image(self.data.lidar2img()):
-            pts = uv.astype(int)
+        W = img.shape[1]
+        for uvw in boxes.project_to_image(self.data.lidar2img()):
+            d = uvw[:, 2]
+            if (d <= 0.1).any():                      # any corner behind/at camera -> skip box
+                continue
+            uv = uvw[:, :2] / d[:, None]
+            if not np.isfinite(uv).all():
+                continue
+            uv = np.clip(uv, -2 * W, 2 * W).round().astype(int)
             for a, b in _EDGES:
-                cv2.line(img, tuple(pts[a]), tuple(pts[b]), color, 2, cv2.LINE_AA)
+                cv2.line(img, (int(uv[a, 0]), int(uv[a, 1])),
+                         (int(uv[b, 0]), int(uv[b, 1])), color, 2, cv2.LINE_AA)
 
     def _camera_panel(self, frame_id, boxes, gt_boxes=None) -> np.ndarray:
         img = self.data.camera_image(frame_id).copy()

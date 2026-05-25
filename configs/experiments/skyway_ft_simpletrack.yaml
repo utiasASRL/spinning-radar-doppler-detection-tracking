@@ -10,9 +10,9 @@ data:
 labeler:
   strategy: single
   model: ft_pvrcnn_anchor_skyway
-  tracker: {dist_threshold: 2.5, min_birth_score: 0.3, max_age: 12, track_class: Vehicle}
+  tracker: {dist_threshold: 2.5, min_birth_score: 0.7, max_age: 12, track_class: Vehicle}
 video:
   panels: [camera, bev]
   fps: 10
-  score_thr: 0.3
+  score_thr: 0.5
   out: /raid/exi/boreas-2024-12-04-11-45/eric_viz_out/ft_simpletrack_cli/video.mp4

@@ -1,0 +1,18 @@
+# Center-head multi-class model + SimpleTrack on the OOD skyway clip (frames 200-400).
+# Mirrors skyway_ft_simpletrack.yaml (same tracker) for a fair center-vs-anchor comparison.
+name: skyway_center_simpletrack
+data:
+  root: /raid/exi/
+  clip: boreas-2024-12-04-11-45
+  start_ts: 1733330751227661
+  end_ts:   1733330772445435
+  frame_range: [4, 205]
+labeler:
+  strategy: single
+  model: center_pvrcnn_mc_skyway
+  tracker: {dist_threshold: 2.5, min_birth_score: 0.7, max_age: 12, track_class: Vehicle}
+video:
+  panels: [camera, bev]
+  fps: 10
+  score_thr: 0.5
+  out: /raid/exi/boreas-2024-12-04-11-45/eric_viz_out/center_simpletrack/video.mp4

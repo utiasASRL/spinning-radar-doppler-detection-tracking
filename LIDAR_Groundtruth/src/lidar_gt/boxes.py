@@ -135,12 +135,8 @@ class Boxes:
                         color=color, fontsize=5, ha="center", va="center")
 
     def project_to_image(self, lidar2img: np.ndarray):
-        """Return a list of (8,2) pixel-corner arrays (one per box) for camera draw."""
+        """Return a list of (8,3) homogeneous corner arrays [u*d, v*d, d] (one per
+        box). The caller divides by depth d and must skip boxes with any d<=0
+        (corners behind the camera) — see VideoBuilder._draw_proj."""
         P = np.asarray(lidar2img, dtype=np.float64)
-        out = []
-        for c in self.corners_3d():
-            h = np.concatenate([c, np.ones((8, 1))], axis=1)
-            uvw = (h @ P.T)
-            uv = uvw[:, :2] / np.clip(uvw[:, 2:3], 1e-6, None)
-            out.append(uv)
-        return out
+        return [np.concatenate([c, np.ones((8, 1))], axis=1) @ P.T for c in self.corners_3d()]
