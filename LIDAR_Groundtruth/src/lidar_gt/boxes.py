@@ -6,9 +6,14 @@ It knows geometry (corners, transform, projection, rendering) but nothing about
 where the boxes came from or what they mean — detectors/labeler/eval/video all
 produce and consume `Boxes`.
 
-Orientation uses the canonical Boreas convention (via :mod:`util.transforms`,
-which delegates to pyboreas), so box corners rotate the correct way — this is
-where the historical yaw-sign bug is fixed.
+Yaw convention: `boxes[:, 6]` is the STANDARD CCW heading in the lidar frame
+(the detector-ecosystem convention: OpenPCDet/mmdet3d/MS3D), i.e. the corner
+rotation is C_lo = [[cos y, -sin y], [sin y, cos y]]. pyboreas stores the
+OPPOSITE sign (its rot matrix is C(phi) = CCW(-phi), so stored phi = -heading);
+that conversion happens exactly at the pyboreas boundary, in `from_pyboreas` /
+`to_pyboreas` / `transform`. Detector predictions pass through unconverted.
+(Historically the GT yaw was interpreted with the prediction convention — the
+systematic GT sign flip found via exercises/rotation_exercises.ipynb.)
 """
 from __future__ import annotations
 from typing import Optional, Sequence
@@ -41,7 +46,7 @@ class Boxes:
         for bb in bbs.bbs:
             x, y, z = bb.pos.ravel()[:3]
             l, w, h = bb.extent.ravel()[:3]
-            arr.append([x, y, z, l, w, h, rot_to_yaw(bb.rot)])
+            arr.append([x, y, z, l, w, h, -rot_to_yaw(bb.rot)])  # pyboreas phi -> standard heading
             s = getattr(bb, "score", None)
             sc.append(1.0 if (s is None or s < 0) else float(s))   # GT has score -1; treat as 1.0
             lab.append(bb.label)
@@ -58,8 +63,8 @@ class Boxes:
         for i, b in enumerate(self.boxes):
             pos = np.array([b[0], b[1], b[2]], dtype=np.float64).reshape(3, 1)
             ext = np.array([b[3], b[4], b[5]], dtype=np.float64).reshape(3, 1)
-            bbs.bbs.append(BoundingBox(pos, ext, yaw_to_rot(b[6]), str(self.labels[i]),
-                                       score=float(self.scores[i])))
+            bbs.bbs.append(BoundingBox(pos, ext, yaw_to_rot(-b[6]), str(self.labels[i]),
+                                       score=float(self.scores[i])))  # standard heading -> pyboreas phi
         return bbs
 
     # ---- access -------------------------------------------------------------
@@ -84,7 +89,7 @@ class Boxes:
         for i, b in enumerate(self.boxes):
             x, y, _, l, w, _, yaw = b
             half = np.array([[l / 2, w / 2], [l / 2, -w / 2], [-l / 2, -w / 2], [-l / 2, w / 2]])
-            C_lo = yaw_to_rot2d(yaw)                      # canonical (pyboreas) convention
+            C_lo = yaw_to_rot2d(-yaw)                     # standard CCW(yaw) = pyboreas C(-yaw)
             out[i] = np.array([x, y]) + (C_lo @ half.T).T
         return out
 
@@ -97,7 +102,7 @@ class Boxes:
             ys = np.array([w / 2, -w / 2, -w / 2, w / 2])
             base = np.stack([np.concatenate([xs, xs]), np.concatenate([ys, ys]),
                              np.concatenate([np.full(4, -h / 2), np.full(4, h / 2)])], axis=1)
-            C = yaw_to_rot(yaw)
+            C = yaw_to_rot(-yaw)                          # standard CCW(yaw) = pyboreas C(-yaw)
             out[i] = np.array([x, y, z]) + (C @ base.T).T
         return out
 
@@ -106,7 +111,7 @@ class Boxes:
         """Rigid-transform centres by 4x4 T and rotate yaw accordingly."""
         new = self.boxes.copy()
         new[:, :3] = transform_points(T, self.boxes[:, :3])
-        dyaw = rot_to_yaw(np.asarray(T)[:3, :3])
+        dyaw = -rot_to_yaw(np.asarray(T)[:3, :3])  # standard angle of T's rotation
         new[:, 6] = self.boxes[:, 6] + dyaw
         return Boxes(new, self.scores, self.labels, self.track_ids)
 

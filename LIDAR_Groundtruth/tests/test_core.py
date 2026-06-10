@@ -33,12 +33,39 @@ def test_corners_bev_axis_aligned():
 
 
 def test_corners_bev_yaw_90():
-    # yaw=+90deg (canonical/pyboreas convention rotates clockwise) swaps the footprint
+    # yaw=+90deg swaps the footprint
     b = Boxes([[0, 0, 0, 4, 2, 1.5, np.pi / 2]])
     c = b.corners_bev()[0]
     # length axis now along y -> x-extent becomes +/-1, y-extent +/-2
     assert max(np.abs(c[:, 0])) == pytest.approx(1.0, abs=1e-6)
     assert max(np.abs(c[:, 1])) == pytest.approx(2.0, abs=1e-6)
+
+
+def test_corners_bev_standard_ccw_heading():
+    # yaw is the STANDARD CCW heading (detector convention): at +30deg the front
+    # face midpoint must rotate counter-clockwise to (l/2*cos, l/2*sin).
+    b = Boxes([[0, 0, 0, 4, 2, 1.5, np.pi / 6]])
+    front_mid = b.corners_bev()[0][[0, 1]].mean(axis=0)
+    assert front_mid == pytest.approx([2 * np.cos(np.pi / 6), 2 * np.sin(np.pi / 6)], abs=1e-6)
+
+
+def test_gt_vs_pred_yaw_conventions():
+    # GT (pyboreas, stored phi = phi_ol) and predictions (standard heading) are
+    # opposite-sign: from_pyboreas(phi) must equal a prediction with yaw=-phi.
+    from pyboreas.data.bounding_boxes import BoundingBoxes, BoundingBox
+    from lidar_gt.util.transforms import yaw_to_rot
+    phi = 0.7
+    bbs = BoundingBoxes()
+    bbs.bbs.append(BoundingBox(np.array([[5.0], [3.0], [0.0]]), np.array([[4.0], [2.0], [1.5]]),
+                               yaw_to_rot(phi), "Car"))
+    gt = Boxes.from_pyboreas(bbs)
+    pred = Boxes([[5.0, 3.0, 0.0, 4.0, 2.0, 1.5, -phi]])
+    assert gt.yaws[0] == pytest.approx(-phi, abs=1e-9)
+    assert np.allclose(gt.corners_bev(), pred.corners_bev(), atol=1e-9)
+    # and the corners must match pyboreas's own corner construction
+    pybo = np.unique(np.round(bbs.bbs[0].pc.points[:, :2], 6), axis=0)
+    mine = gt.corners_bev()[0]
+    assert max(np.linalg.norm(pybo - c, axis=1).min() for c in mine) < 1e-6
 
 
 def test_filter_by_score():
