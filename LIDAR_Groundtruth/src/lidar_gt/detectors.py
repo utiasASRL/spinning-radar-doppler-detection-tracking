@@ -30,8 +30,12 @@ def _from_openpcdet_pkl(path: str, shift_z: float = 0.0) -> Dict[str, Boxes]:
     return out
 
 
-def _from_ms3d_pkl(path: str, shift_z: float = 2.0) -> Dict[str, Boxes]:
-    """MS3D final_ps_dict: {fid: {gt_boxes (N,9 [x,y,z,l,w,h,yaw,cls,score]), track_ids}}."""
+def _from_ms3d_pkl(path: str, shift_z: float = 2.05) -> Dict[str, Boxes]:
+    """MS3D final_ps_dict: {fid: {gt_boxes (N,9 [x,y,z,l,w,h,yaw,cls,score]), track_ids}}.
+
+    ps_dict boxes are stored in the SHIFT_COOR-shifted frame; shift_z must match
+    the SHIFT_COOR of the fusion run that produced the pkl (2.05 since 2026-06-10;
+    older artifacts used 2.0 — pass shift_z: 2.0 via registry kwargs for those)."""
     with open(path, "rb") as f:
         data = pickle.load(f)
     out = {}

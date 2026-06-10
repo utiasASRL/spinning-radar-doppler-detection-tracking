@@ -63,7 +63,7 @@ index 64675ab..8d66d6c 100644
 -DATA_PATH: '../data/sydney_ouster'
 -SHIFT_COOR: [0.0, 0.0, 1.8] # change this according to your lidar height above ground
 +DATA_PATH: '../data/boreas'
-+SHIFT_COOR: [0.0, 0.0, 2.0]
++SHIFT_COOR: [0.0, 0.0, 2.05]
  POINT_CLOUD_RANGE: [-75.2, -75.2, -2, 75.2, 75.2, 4]
  MAX_SWEEPS: 4
  

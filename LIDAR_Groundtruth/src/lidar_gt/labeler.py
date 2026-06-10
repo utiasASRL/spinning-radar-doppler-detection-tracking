@@ -80,7 +80,7 @@ class MS3DEnsembleLabeler:
         return str(psl / "final_ps_dict.pkl")
 
     def label(self, data, frame_ids: Sequence[str]) -> Dict[str, Boxes]:
-        preds = _from_ms3d_pkl(self._run_fusion(), shift_z=2.0)
+        preds = _from_ms3d_pkl(self._run_fusion(), shift_z=2.05)  # matches SHIFT_COOR of fresh fusion runs
         preds = {f: preds.get(f, Boxes.empty()) for f in frame_ids}
         if self.tracker is not None:
             preds = self.tracker.track(frame_ids, preds, {f: data.pose(f) for f in frame_ids})
