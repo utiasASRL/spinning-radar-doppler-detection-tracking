@@ -11,8 +11,10 @@ import numpy as np
 from .boxes import Boxes
 from .util.geometry import bev_iou
 
-# Our detectors say "Vehicle"; pyboreas/GT say "Car". Normalize to pyboreas names.
-_LABEL_NORM = {"Vehicle": "Car", "Car": "Car", "Truck": "Car",
+# Our detectors say "Vehicle"; pyboreas/GT say "Car". GT "Misc" is the large-vehicle
+# class (median 8.7m) and pairs with predicted "Truck" — kept separate from Car so
+# detected trucks don't count as Car false positives.
+_LABEL_NORM = {"Vehicle": "Car", "Car": "Car", "Truck": "Truck", "Misc": "Truck",
                "Pedestrian": "Pedestrian", "Cyclist": "Cyclist"}
 
 
@@ -28,13 +30,14 @@ class Evaluator:
     # ---- detection: pyboreas 3D mAP ----------------------------------------
     def detection(self, gt: Dict[str, Boxes], pred: Dict[str, Boxes]) -> dict:
         from pyboreas.eval.detection import eval_class, BOX3D, MIN_OVERLAP
+        min_overlap = {"Truck": 0.5, **MIN_OVERLAP}   # pyboreas has no Truck entry
         frames = [f for f in gt if f in pred]
         gt_list = [_normalize(gt[f]).to_pyboreas() for f in frames]
         det_list = [_normalize(pred[f]).to_pyboreas() for f in frames]
         out = {}
         for cls in self.classes:
-            _, mAP = eval_class(cls, gt_list, det_list, BOX3D, MIN_OVERLAP)
-            out[cls] = {"mAP": float(mAP), "iou_thr": MIN_OVERLAP[cls], "n_frames": len(frames)}
+            _, mAP = eval_class(cls, gt_list, det_list, BOX3D, min_overlap)
+            out[cls] = {"mAP": float(mAP), "iou_thr": min_overlap[cls], "n_frames": len(frames)}
         return out
 
     # ---- tracking: py-motmetrics -------------------------------------------
