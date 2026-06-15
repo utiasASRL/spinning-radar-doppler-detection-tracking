@@ -36,3 +36,6 @@ runs/
 
 # ---- model_zoo-only learning material (not part of the production pipeline) ----
 exercises/
+
+# Local Claude Code instructions (not part of the deliverable)
+CLAUDE.md
