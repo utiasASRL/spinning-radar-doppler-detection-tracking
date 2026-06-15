@@ -1,32 +1,83 @@
-"""Experiment config schema — one YAML per run, deserialized into dataclasses.
+"""Pipeline config — one YAML per run, deserialized into dataclasses.
 
-This is the single source of truth for a run; the CLI builds the pipeline from it.
+This is the single source of truth for the Ensemble-B GT-labeling pipeline. The
+CLI builds every stage (dataset build -> detection -> fusion -> render -> eval)
+from it; nothing about the run lives in scratch scripts. See
+``configs/ensemble_b.yaml`` for the production values and the README for what each
+field tunes.
 """
 from __future__ import annotations
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import List, Optional
 import yaml
 
 
 @dataclass
 class DataCfg:
+    """The Boreas clip to label (and, for `evaluate`, the labelled clip)."""
     root: str = "/raid/exi/"
-    clip: str = "boreas-objects-v1"
-    start_ts: Optional[int] = None
-    end_ts: Optional[int] = None
-    label_folder: str = "labels_detection"
-    require_gt: bool = False
+    sequence: str = "boreas-2024-12-04-11-45"
     frame_range: Optional[List[int]] = None      # [i0, i1] indices into frame_ids()
 
 
 @dataclass
-class LabelerCfg:
-    strategy: str = "single"                      # "single" | "ms3d_ensemble"
-    model: Optional[str] = None                   # single: registry model name
-    sources: List[dict] = field(default_factory=list)   # ensemble: [{model,weight,trust}]
-    fusion: dict = field(default_factory=dict)    # ensemble: {discard,pos_th,base_ps_config,...}
-    tracker: Optional[dict] = None                # {dist_threshold,min_birth_score,max_age,track_class}
-    refiner: Optional[dict] = None                # {xyz:bool, smoothing}
+class MS3DCfg:
+    """The vendored MS3D install — the only machine-specific dependency. We call
+    MS3D's tools as a black box and never edit its source (one minimal path patch
+    aside; see patches/README.md)."""
+    root: str = "LIDAR_Groundtruth/third_party/MS3D"
+    python: str = "python"                        # interpreter for the `ms3d` conda env
+
+    @property
+    def tools(self) -> str:
+        return str(Path(self.root) / "tools")
+
+    def abspath(self, rel: str) -> str:
+        """Resolve a path given relative to the MS3D root to an absolute path."""
+        p = Path(rel)
+        return str(p if p.is_absolute() else (Path(self.root) / rel).resolve())
+
+
+@dataclass
+class DatasetCfg:
+    """Where the MS3D CustomDataset is materialized (outputs only, on /raid)."""
+    workdir: str = "/raid/exi/ms3d_workdir/boreas_route_full"
+    seq_name: str = "fullroute"
+
+
+@dataclass
+class HeadCfg:
+    """One detector head in the ensemble. `cfg`/`ckpt` are relative to the MS3D
+    root (or absolute). `name` must be unique — it namespaces the detection
+    outputs (fixes the anchor/center eval_tag collision in the old scratch run)."""
+    name: str
+    cfg: str
+    ckpt: str
+    extra_tag: str = "default"
+
+
+@dataclass
+class DetectCfg:
+    """Stage 2: the 36-view detection sweep (6 heads x sweeps x TTA)."""
+    heads: List[HeadCfg] = field(default_factory=list)
+    gpus: List[int] = field(default_factory=lambda: [1, 2, 3])
+    sweeps: List[int] = field(default_factory=lambda: [1, 2, 4])
+    tta: List[dict] = field(default_factory=lambda: [
+        {"val": 0, "tag": "notta"}, {"val": 3, "tag": "rwf_rwr"}])
+    batch_size: int = 2
+    workers: int = 2
+
+
+@dataclass
+class RenderCfg:
+    out: str = "render.mp4"
+    fps: int = 10
+    score_thr: float = 0.5
+    bev_lim: float = 80.0
+    panels: List[str] = field(default_factory=lambda: ["camera", "bev"])
+    front_color: Optional[List[int]] = field(default_factory=lambda: [0, 255, 255])  # yellow (BGR)
+    show_score: bool = True
 
 
 @dataclass
@@ -37,31 +88,32 @@ class EvalCfg:
 
 
 @dataclass
-class VideoCfg:
-    panels: List[str] = field(default_factory=lambda: ["camera", "bev"])
-    fps: int = 10
-    score_thr: float = 0.3
-    bev_lim: float = 80.0
-    overlay_gt: bool = False          # overlay GT (green) vs pred (blue); needs labelled data
-    classes: Optional[List[str]] = None   # render only these classes (None=all); e.g. [Vehicle, Car]
-    out: Optional[str] = None
-
-
-@dataclass
-class ExperimentCfg:
+class PipelineCfg:
     name: str
     data: DataCfg = field(default_factory=DataCfg)
-    labeler: LabelerCfg = field(default_factory=LabelerCfg)
+    ms3d: MS3DCfg = field(default_factory=MS3DCfg)
+    dataset: DatasetCfg = field(default_factory=DatasetCfg)
+    detect: DetectCfg = field(default_factory=DetectCfg)
+    # fusion is a passthrough dict (save_dir, shift_coor, kbf, ps_score_th,
+    # tracking, temporal_refinement) -> written verbatim into the MS3D ps_config.
+    fusion: dict = field(default_factory=dict)
+    render: RenderCfg = field(default_factory=RenderCfg)
     eval: EvalCfg = field(default_factory=EvalCfg)
-    video: VideoCfg = field(default_factory=VideoCfg)
+    runs_dir: str = "runs"                        # scratch dir for generated MS3D configs
 
     @classmethod
-    def from_yaml(cls, path: str) -> "ExperimentCfg":
+    def from_yaml(cls, path: str) -> "PipelineCfg":
         d = yaml.safe_load(open(path))
+        det = d.get("detect", {})
         return cls(
             name=d["name"],
             data=DataCfg(**d.get("data", {})),
-            labeler=LabelerCfg(**d.get("labeler", {})),
+            ms3d=MS3DCfg(**d.get("ms3d", {})),
+            dataset=DatasetCfg(**d.get("dataset", {})),
+            detect=DetectCfg(heads=[HeadCfg(**h) for h in det.get("heads", [])],
+                             **{k: v for k, v in det.items() if k != "heads"}),
+            fusion=d.get("fusion", {}),
+            render=RenderCfg(**d.get("render", {})),
             eval=EvalCfg(**d.get("eval", {})),
-            video=VideoCfg(**d.get("video", {})),
+            runs_dir=d.get("runs_dir", "runs"),
         )

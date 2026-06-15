@@ -3,7 +3,7 @@
 A `Boxes` holds a set of 3D boxes for one frame as an (N,7) array
 `[x, y, z, l, w, h, yaw]` plus optional per-box `scores`, `labels`, `track_ids`.
 It knows geometry (corners, transform, projection, rendering) but nothing about
-where the boxes came from or what they mean — detectors/labeler/eval/video all
+where the boxes came from or what they mean — detectors/fusion/eval/video all
 produce and consume `Boxes`.
 
 Yaw convention: `boxes[:, 6]` is the STANDARD CCW heading in the lidar frame

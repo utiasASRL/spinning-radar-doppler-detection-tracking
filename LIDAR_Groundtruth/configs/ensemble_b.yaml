@@ -1,0 +1,110 @@
+# ============================================================================
+# Ensemble B — the production GT-labelling pipeline (LOCKED 2026-06-13).
+#
+# 6 detector heads x {1,2,4} sweeps x {no-TTA, rwf_rwr} = 36 detection views,
+# fused by MS3D KBF -> SimpleTrack -> temporal refinement into final_ps_dict.pkl.
+# This YAML is the single source of truth; `python -m lidar_gt.cli run --config
+# <this>` reproduces the labels end to end. Run from the repo root in the `ms3d`
+# conda env. Paths under /raid are pure outputs/data; nothing functional lives there.
+# ============================================================================
+name: ensemble_b
+
+data:
+  root: /raid/exi/
+  sequence: boreas-2024-12-04-11-45      # clip to label (full RT route, 5629 frames)
+  frame_range: null                      # [i0, i1] to label a subset
+
+ms3d:
+  root: LIDAR_Groundtruth/third_party/MS3D     # relative to repo root
+  python: /home/exi/miniconda3/envs/ms3d/bin/python   # the `ms3d` conda env
+
+dataset:                                 # stage 1 — MS3D CustomDataset (outputs only)
+  workdir: /raid/exi/ms3d_workdir/boreas_route_full
+  seq_name: fullroute
+
+detect:                                  # stage 2 — 36-view detection sweep
+  gpus: [1, 2, 3]
+  sweeps: [1, 2, 4]
+  tta:
+    - {val: 0, tag: notta}
+    - {val: 3, tag: rwf_rwr}
+  batch_size: 2
+  workers: 2
+  heads:
+    # --- 2x fine-tuned-from-Waymo PV-RCNN++ (GT v3, epoch 10) ---
+    - name: gtft_v3_anchor
+      cfg:  model_zoo/waymo_pretrained/cfgs/waymo_pv_rcnn_plusplus_resnet_anchorhead_4f_xyzt_allcls.yaml
+      ckpt: output/target_custom/boreas_gtft_v3_pv_rcnn_plusplus_anchorhead_4f/gtft_v3/ckpt/checkpoint_epoch_10.pth
+      extra_tag: gtft_v3
+    - name: gtft_v3_center
+      cfg:  model_zoo/waymo_pretrained/cfgs/waymo_pv_rcnn_plusplus_resnet_centerhead_4f_xyzt_allcls.yaml
+      ckpt: output/target_custom/boreas_gtft_v3_pv_rcnn_plusplus_centerhead_4f/gtft_v3/ckpt/checkpoint_epoch_10.pth
+      extra_tag: gtft_v3
+    # --- 2x Lyft VoxelRCNN (3-sweep) ---
+    - name: lyft_anchor
+      cfg:  model_zoo/lyft_pretrained/cfgs/lyft_voxel_rcnn_anchorhead_3f_xyzt_allcls.yaml
+      ckpt: model_zoo/lyft_pretrained/lyft_voxel_rcnn_anchorhead_3f_xyzt_allcls.pth
+    - name: lyft_center
+      cfg:  model_zoo/lyft_pretrained/cfgs/lyft_voxel_rcnn_centerhead_3f_xyzt_allcls.yaml
+      ckpt: model_zoo/lyft_pretrained/lyft_voxel_rcnn_centerhead_3f_xyzt_allcls.pth
+    # --- 2x nuScenes VoxelRCNN (10-sweep) ---
+    - name: nusc_anchor
+      cfg:  model_zoo/nuscenes_pretrained/cfgs/nuscenes_voxel_rcnn_anchorhead_10f_xyzt_allcls.yaml
+      ckpt: model_zoo/nuscenes_pretrained/nuscenes_voxel_rcnn_anchorhead_10f_xyzt_allcls.pth
+    - name: nusc_center
+      cfg:  model_zoo/nuscenes_pretrained/cfgs/nuscenes_voxel_rcnn_centerhead_10f_xyzt_allcls.yaml
+      ckpt: model_zoo/nuscenes_pretrained/nuscenes_voxel_rcnn_centerhead_10f_xyzt_allcls.pth
+
+# stage 3 — KBF fusion -> tracks -> temporal refinement.
+# Everything below PS_SCORE_TH uses MS3D's own key names and is written verbatim
+# into the generated ps_config.yaml. This is the main parameter-tuning surface.
+fusion:
+  save_dir: /raid/exi/ms3d_workdir/boreas_route_full/ps_ensemble_b
+  shift_coor: 2.05                       # lidar height; must match the FT SHIFT_COOR
+  PS_SCORE_TH:
+    POS_TH: [0.8, 0.7, 0.5]
+    NEG_TH: [0.3, 0.3, 0.3]
+  ENSEMBLE_KBF:
+    DISCARD: [4, 4, 2]
+    RADIUS:  [1.5, 0.3, 0.2]
+    NMS:     [0.1, 0.3, 0.1]
+  TRACKING:
+    VEH_ALL:
+      RUNNING:    {SCORE_TH: 0.7, MAX_AGE_SINCE_UPDATE: 5, MIN_HITS_TO_BIRTH: 1, ASSO: giou,   ASSO_TH: 1.0}
+      REDUNDANCY: {SCORE_TH: 0.3, MAX_REDUNDANCY_AGE: 3, ASSO_TH: 0.0}
+    VEH_STATIC:
+      RUNNING:    {SCORE_TH: 0.5, MAX_AGE_SINCE_UPDATE: 3, MIN_HITS_TO_BIRTH: 2, ASSO: iou_2d, ASSO_TH: 0.5}
+      REDUNDANCY: {SCORE_TH: 0.1, MAX_REDUNDANCY_AGE: 2, ASSO_TH: 0.5}
+    PEDESTRIAN:
+      RUNNING:    {SCORE_TH: 0.3, MAX_AGE_SINCE_UPDATE: 2, MIN_HITS_TO_BIRTH: 2, ASSO: giou,   ASSO_TH: 0.8}
+      REDUNDANCY: {SCORE_TH: 0.1, MAX_REDUNDANCY_AGE: 3, ASSO_TH: 0.2}
+  TEMPORAL_REFINEMENT:
+    TRACK_FILTERING:
+      MIN_NUM_STATIC_VEH_TRACKS: 10
+      MIN_NUM_PED_TRACKS: 10
+      MIN_DETS_ABOVE_POS_TH_FOR_TRACKS_VEH_ALL: 4
+      MIN_DETS_ABOVE_POS_TH_FOR_TRACKS_VEH_STATIC: 5
+      MIN_DETS_ABOVE_POS_TH_FOR_TRACKS_PED: 2
+      USE_STATIC_PED_TRACKS: false
+    ROLLING_KBF:
+      MIN_STATIC_SCORE: 0.8
+      ROLLING_KDE_WINDOW: 15
+    PROPAGATE_BOXES:
+      MIN_STATIC_TRACKS: 10
+      N_EXTRA_FRAMES: 10
+      DEGRADE_FACTOR: 0.99
+      MIN_SCORE_CLIP: 0.3
+
+render:                                  # stage 4 — BEV+camera video
+  out: /raid/exi/boreas-2024-12-04-11-45/eric_viz_out/ensembleB_fullroute.mp4
+  fps: 10
+  score_thr: 0.5
+  bev_lim: 80.0
+  panels: [camera, bev]
+  front_color: [0, 255, 255]             # yellow front face (BGR), heading sanity check
+  show_score: true
+
+eval:                                    # only meaningful on a labelled clip (boreas-objects-v1)
+  classes: [Car]
+  tracking: true
+  track_min_score: 0.5

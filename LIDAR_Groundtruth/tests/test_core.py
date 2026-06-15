@@ -73,6 +73,30 @@ def test_filter_by_score():
     assert len(b.filter_by_score(0.5)) == 2
 
 
+# ---- unit: tracks (velocity/filtering substrate) ---------------------------
+def test_extract_tracks_groups_by_id_time_ordered():
+    from lidar_gt.tracks import extract_tracks
+    # two frames, track id 7 present in both (moving +1 in x), id 9 only in frame 2
+    f1 = Boxes([[0, 0, 0, 4, 2, 1.5, 0.0]], scores=[0.9], track_ids=[7])
+    f2 = Boxes([[1, 0, 0, 4, 2, 1.5, 0.0], [5, 5, 0, 4, 2, 1.5, 0.0]],
+               scores=[0.8, 0.7], track_ids=[7, 9])
+    tr = extract_tracks({"200": f2, "100": f1})           # deliberately out of order
+    assert set(tr) == {7, 9}
+    assert tr[7].frame_ids == ["100", "200"]              # time-ordered
+    assert tr[7].boxes[:, 0].tolist() == [0.0, 1.0]
+    assert len(tr[9]) == 1
+
+
+# ---- unit: production config -----------------------------------------------
+def test_ensemble_b_config_is_36_views():
+    from lidar_gt.util.config import PipelineCfg
+    cfg_path = os.path.join(os.path.dirname(__file__), "..", "configs", "ensemble_b.yaml")
+    c = PipelineCfg.from_yaml(cfg_path)
+    names = [h.name for h in c.detect.heads]
+    assert len(names) == len(set(names)) == 6             # unique heads -> no eval_tag collision
+    assert len(c.detect.heads) * len(c.detect.sweeps) * len(c.detect.tta) == 36
+
+
 # ---- integration: pyboreas-backed loading + eval ---------------------------
 @pytest.mark.skipif(not HAS_DATA, reason="boreas-objects-v1 not present")
 def test_boxes_match_pyboreas_and_eval_perfect():

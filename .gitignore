@@ -1,7 +1,6 @@
-# ---- Vendored upstream repos (tracked only as patches under patches/) ----
-LIDAR_Groundtruth/third_party/mmdetection3d/
-LIDAR_Groundtruth/third_party/MS3D/
-LIDAR_Groundtruth/third_party/DetZero/
+# ---- Vendored upstream repos (reproduce via clone — see third_party/README.md) ----
+# Only MS3D + pyboreas are used by Ensemble B; any other clone present on disk is ignored too.
+LIDAR_Groundtruth/third_party/*/
 
 # ---- Model weights ----
 LIDAR_Groundtruth/weights/
@@ -22,6 +21,9 @@ LIDAR_Groundtruth/weights/
 **/outputs/
 LIDAR_Groundtruth/src/outputs/
 
+# ---- Generated MS3D run configs (ps_config / dataset config / ensemble list) ----
+runs/
+
 # ---- Media / large binaries ----
 *.zip
 *.mp4
@@ -32,8 +34,5 @@ LIDAR_Groundtruth/src/outputs/
 .idea/
 .vscode/
 
-# Vendored pyboreas (reproduce via clone — see patches/README.md)
-LIDAR_Groundtruth/third_party/pyboreas/
-
-# Generated exercise outputs
-exercises/out/
+# ---- model_zoo-only learning material (not part of the production pipeline) ----
+exercises/

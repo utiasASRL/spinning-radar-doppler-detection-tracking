@@ -1,0 +1,104 @@
+"""The Ensemble-B pipeline — orchestrates the four stages end to end.
+
+    build  ->  detect  ->  fuse  ->  render        (+ evaluate, on a labelled clip)
+
+Each stage is a function below and a CLI subcommand (see cli.py). ``run`` chains
+all of them; the individual stages let you re-tune fusion without re-running the
+expensive detection sweep. Generated MS3D configs live in ``runs/<name>/``;
+heavy artifacts (dataset, detections, final_ps_dict, video) live on /raid.
+"""
+from __future__ import annotations
+from pathlib import Path
+from typing import Dict, List
+
+from .boxes import Boxes
+from .data import BoreasData
+from .dataset import build_dataset, link_into_ms3d, write_dataset_config
+from .detect import run_detection
+from .detectors import load_ms3d_labels
+from .eval import Evaluator
+from .fusion import run_fusion, write_ps_config
+from .util.config import PipelineCfg
+from .video import VideoBuilder
+
+
+def _run_dir(cfg: PipelineCfg) -> Path:
+    d = Path(cfg.runs_dir) / cfg.name
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def _frames(data: BoreasData, cfg: PipelineCfg) -> List[str]:
+    fids = data.frame_ids()
+    if cfg.data.frame_range:
+        fids = fids[cfg.data.frame_range[0]:cfg.data.frame_range[1]]
+    return fids
+
+
+# ---- stages ----------------------------------------------------------------
+def stage_build(cfg: PipelineCfg) -> str:
+    return build_dataset(cfg)
+
+
+def stage_detect(cfg: PipelineCfg) -> str:
+    link_into_ms3d(cfg)                                  # idempotent; dataset may be prebuilt
+    rd = _run_dir(cfg)
+    write_dataset_config(cfg, rd)
+    return run_detection(cfg, str(rd / "ensemble_detections.txt"))
+
+
+def stage_fuse(cfg: PipelineCfg) -> str:
+    rd = _run_dir(cfg)
+    dets = rd / "ensemble_detections.txt"
+    if not dets.exists():
+        raise FileNotFoundError(f"{dets} missing — run `detect` first")
+    data_cfg = write_dataset_config(cfg, rd)
+    ps = write_ps_config(cfg, str(dets), data_cfg, rd)
+    return run_fusion(cfg, ps)
+
+
+def stage_render(cfg: PipelineCfg) -> str:
+    data = BoreasData(cfg.data.root, cfg.data.sequence)
+    fids = _frames(data, cfg)
+    labels = load_labels(cfg)
+    fc = tuple(cfg.render.front_color) if cfg.render.front_color else None
+    vb = VideoBuilder(data, fps=cfg.render.fps, score_thr=cfg.render.score_thr,
+                      bev_lim=cfg.render.bev_lim, panels=cfg.render.panels,
+                      front_color=fc, show_score=cfg.render.show_score)
+    out = vb.build(labels, cfg.render.out, fids)
+    print(f"[render] wrote {out}", flush=True)
+    return out
+
+
+def run(cfg: PipelineCfg, build: bool = True) -> str:
+    """Full pipeline. `build=False` reuses an already-materialized dataset."""
+    if build:
+        stage_build(cfg)
+    stage_detect(cfg)
+    stage_fuse(cfg)
+    return stage_render(cfg)
+
+
+# ---- consumers of the fused labels -----------------------------------------
+def load_labels(cfg: PipelineCfg) -> Dict[str, Boxes]:
+    """Load the fused Ensemble-B labels as {frame_id: Boxes}."""
+    final = Path(cfg.fusion["save_dir"]) / "final_ps_dict.pkl"
+    return load_ms3d_labels(str(final), shift_z=cfg.fusion.get("shift_coor", 2.05))
+
+
+def evaluate(cfg: PipelineCfg) -> dict:
+    """Score the fused labels against GT (labelled clip only, e.g. boreas-objects-v1).
+    Use this to tune the fusion/tracking parameters in the YAML."""
+    data = BoreasData(cfg.data.root, cfg.data.sequence, require_gt=True)
+    fids = _frames(data, cfg)
+    preds = load_labels(cfg)
+    preds = {f: preds.get(f, Boxes.empty()) for f in fids}
+    ev = Evaluator(classes=cfg.eval.classes)
+    gt = {f: data.gt_boxes(f) for f in fids}
+    out = {"model": cfg.name, "detection": ev.detection(gt, preds)}
+    if cfg.eval.tracking:
+        gtt = BoreasData(cfg.data.root, cfg.data.sequence, require_gt=True,
+                         label_folder="labels_tracking")
+        gt_trk = {f: gtt.gt_boxes(f) for f in fids if f in set(gtt.frame_ids())}
+        out["tracking"] = ev.tracking(gt_trk, preds, min_score=cfg.eval.track_min_score)
+    return out

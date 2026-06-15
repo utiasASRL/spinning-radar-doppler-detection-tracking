@@ -1,3 +1,7 @@
-"""lidar_gt — offline LiDAR 3D detection + viz pipeline."""
+"""lidar_gt — the Ensemble-B LiDAR ground-truth labelling pipeline for Boreas.
 
-__version__ = "0.1.0"
+Pipeline:  build (dataset) -> detect (36 views) -> fuse (KBF+tracks+temporal)
+           -> render / evaluate.  See pipeline.py and configs/ensemble_b.yaml.
+"""
+
+__version__ = "1.0.0"
