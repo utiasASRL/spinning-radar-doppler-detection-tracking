@@ -126,18 +126,25 @@ class Boxes:
         return Boxes(new, self.scores, self.labels, self.track_ids)
 
     # ---- rendering ----------------------------------------------------------
-    def render_bev(self, ax, color="#00ff00", lw=1.4, draw_heading=True, label_ids=False):
+    def render_bev(self, ax, color="#00ff00", lw=1.4, draw_heading=True, label_ids=False,
+                   front_color=None, draw_score=False):
         corners = self.corners_bev()
         for i in range(len(self)):
             poly = np.vstack([corners[i], corners[i][:1]])
             ax.plot(poly[:, 0], poly[:, 1], color=color, linewidth=lw)
+            if front_color is not None:                      # highlight the front edge (corners 0-1)
+                fe = corners[i][[0, 1]]
+                ax.plot(fe[:, 0], fe[:, 1], color=front_color, linewidth=lw * 1.8)
             if draw_heading:
                 front = corners[i][[0, 1]].mean(axis=0)
                 ax.plot([self.boxes[i, 0], front[0]], [self.boxes[i, 1], front[1]],
-                        color=color, linewidth=lw * 0.7, alpha=0.8)
+                        color=(front_color or color), linewidth=lw * 0.7, alpha=0.8)
             if label_ids and self.track_ids[i] >= 0:
                 ax.text(self.boxes[i, 0], self.boxes[i, 1], str(self.track_ids[i]),
                         color=color, fontsize=5, ha="center", va="center")
+            if draw_score:
+                ax.text(self.boxes[i, 0], self.boxes[i, 1] + 1.2, f"{self.scores[i]:.2f}",
+                        color=color, fontsize=4, ha="center", va="bottom")
 
     def project_to_image(self, lidar2img: np.ndarray):
         """Return a list of (8,3) homogeneous corner arrays [u*d, v*d, d] (one per

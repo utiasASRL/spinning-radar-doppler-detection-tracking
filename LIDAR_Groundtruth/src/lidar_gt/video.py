@@ -23,19 +23,24 @@ from .data import BoreasData
 # 12 edges of the 8 corners produced by Boxes.corners_3d (bottom 0-3, top 4-7)
 _EDGES = [(0, 1), (1, 2), (2, 3), (3, 0), (4, 5), (5, 6), (6, 7), (7, 4),
           (0, 4), (1, 5), (2, 6), (3, 7)]
+# the +x (front) face: bottom-front 0,1 and top-front 4,5
+_FRONT_EDGES = [(0, 1), (1, 5), (5, 4), (4, 0)]
 
 
 class VideoBuilder:
     def __init__(self, data: BoreasData, fps: int = 10, bev_lim: float = 80.0,
                  score_thr: float = 0.3, panels: Sequence[str] = ("camera", "bev"),
-                 box_color=(0, 255, 0), classes: Sequence[str] = None):
+                 box_color=(0, 255, 0), classes: Sequence[str] = None,
+                 front_color=None, show_score: bool = False):
         self.data, self.fps, self.bev_lim = data, fps, bev_lim
         self.score_thr, self.panels, self.box_color = score_thr, tuple(panels), box_color
         self.classes = tuple(classes) if classes else None   # render only these classes (None=all)
+        # opt-in: distinct front-face color (cv2 BGR for camera) + per-box score text
+        self.front_color, self.show_score = front_color, show_score
 
-    def _draw_proj(self, img, boxes: Boxes, color):
+    def _draw_proj(self, img, boxes: Boxes, color, front_color=None, show_score=False):
         W = img.shape[1]
-        for uvw in boxes.project_to_image(self.data.lidar2img()):
+        for i, uvw in enumerate(boxes.project_to_image(self.data.lidar2img())):
             d = uvw[:, 2]
             if (d <= 0.1).any():                      # any corner behind/at camera -> skip box
                 continue
@@ -46,14 +51,23 @@ class VideoBuilder:
             for a, b in _EDGES:
                 cv2.line(img, (int(uv[a, 0]), int(uv[a, 1])),
                          (int(uv[b, 0]), int(uv[b, 1])), color, 2, cv2.LINE_AA)
+            if front_color is not None:               # overdraw the front (+x) face
+                for a, b in _FRONT_EDGES:
+                    cv2.line(img, (int(uv[a, 0]), int(uv[a, 1])),
+                             (int(uv[b, 0]), int(uv[b, 1])), front_color, 2, cv2.LINE_AA)
+            if show_score and i < len(boxes.scores):
+                cv2.putText(img, f"{boxes.scores[i]:.2f}", (int(uv[4, 0]), int(uv[4, 1]) - 4),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.5, color, 1, cv2.LINE_AA)
 
     def _camera_panel(self, frame_id, boxes, gt_boxes=None) -> np.ndarray:
         img = self.data.camera_image(frame_id).copy()
         if gt_boxes is not None:
             self._draw_proj(img, gt_boxes, (0, 255, 0))           # GT green
-            self._draw_proj(img, boxes, (255, 140, 58))           # pred blue (BGR)
+            self._draw_proj(img, boxes, (255, 140, 58),           # pred blue (BGR)
+                            front_color=self.front_color, show_score=self.show_score)
         else:
-            self._draw_proj(img, boxes, self.box_color)
+            self._draw_proj(img, boxes, self.box_color,
+                            front_color=self.front_color, show_score=self.show_score)
         return img
 
     def _bev_panel(self, frame_id, boxes, gt_boxes=None) -> np.ndarray:
@@ -62,11 +76,13 @@ class VideoBuilder:
         ax.scatter(pts[:, 0], pts[:, 1], s=0.2, c="0.55", linewidths=0)
         if gt_boxes is not None:
             gt_boxes.render_bev(ax, color="#00ff00")              # GT green
-            boxes.render_bev(ax, color="#3a8cff", label_ids=True)  # pred blue
+            boxes.render_bev(ax, color="#3a8cff", label_ids=True,
+                             draw_score=self.show_score)          # pred blue (no yellow front in BEV)
             ax.text(0.02, 0.985, "GT", color="#00ff00", transform=ax.transAxes, va="top", weight="bold")
             ax.text(0.02, 0.95, "PRED", color="#3a8cff", transform=ax.transAxes, va="top", weight="bold")
         else:
-            boxes.render_bev(ax, color="#00ff00", label_ids=True)
+            boxes.render_bev(ax, color="#00ff00", label_ids=True,
+                             draw_score=self.show_score)          # no yellow front in BEV
         ax.plot(0, 0, marker="x", color="red", markersize=8, mew=2)
         ax.set_xlim(-self.bev_lim, self.bev_lim); ax.set_ylim(-self.bev_lim, self.bev_lim)
         ax.set_aspect("equal"); ax.set_facecolor("black")
