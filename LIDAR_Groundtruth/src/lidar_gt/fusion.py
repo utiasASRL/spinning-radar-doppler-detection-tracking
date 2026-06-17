@@ -5,7 +5,7 @@ Runs MS3D's label-generation chain as a black box:
   ensemble_kbf.py        Kernel-BasedFusion of the 36 views -> initial_pseudo_labels
   generate_tracks.py     SimpleTrack over vehicles (all + static-only) and peds
   temporal_refinement.py track filtering + rolling-KBF + box propagation
-                         -> final_ps_dict.pkl  (the Ensemble-B GT labels)
+                         -> final_ps_dict.pkl  (the FT MS3D Ensemble GT labels)
 
 Everything MS3D needs is generated into the scratch ``runs/`` dir (the ps_config
 and dataset config); the only MS3D-side artifacts are its own ``output/`` and the
@@ -36,10 +36,12 @@ _STAGES = [
 
 def write_ps_config(cfg: PipelineCfg, dets_txt: str, data_cfg_path: str, out_dir: str) -> str:
     """Assemble the MS3D ps_config from the YAML fusion block + the 3 run paths."""
-    save_dir = cfg.fusion["save_dir"]
+    save_dir = str(Path(cfg.fusion["save_dir"]).resolve())
     Path(save_dir).mkdir(parents=True, exist_ok=True)
     body = {k: v for k, v in cfg.fusion.items() if k not in ("save_dir", "shift_coor")}
-    ps = {"DETS_TXT": dets_txt, "SAVE_DIR": save_dir, "DATA_CONFIG_PATH": data_cfg_path, **body}
+    # MS3D tools run with cwd=tools, so every path we hand them must be absolute.
+    ps = {"DETS_TXT": str(Path(dets_txt).resolve()), "SAVE_DIR": save_dir,
+          "DATA_CONFIG_PATH": data_cfg_path, **body}
     out = Path(out_dir) / "ps_config.yaml"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(yaml.dump(ps, sort_keys=False))

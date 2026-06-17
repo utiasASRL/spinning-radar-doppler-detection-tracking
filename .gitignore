@@ -1,5 +1,5 @@
 # ---- Vendored upstream repos (reproduce via clone — see third_party/README.md) ----
-# Only MS3D + pyboreas are used by Ensemble B; any other clone present on disk is ignored too.
+# Only MS3D + pyboreas are used this ensemble; any other clone present on disk is ignored too.
 LIDAR_Groundtruth/third_party/*/
 
 # ---- Model weights ----

@@ -1,6 +1,6 @@
 # Reproducing the fine-tuned heads (GT v3)
 
-Two of Ensemble B's six detectors are PV-RCNN++ models fine-tuned from Waymo onto
+Two of FT MS3D Ensemble's six detectors are PV-RCNN++ models fine-tuned from Waymo onto
 Boreas: an **anchor** head and a **center** head, both at **epoch 10**. They are a
 fixed input to the labelling pipeline; reproduce them once with the steps below.
 Everything lives in the repo — no scratch scripts.

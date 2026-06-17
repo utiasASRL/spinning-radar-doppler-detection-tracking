@@ -1,7 +1,7 @@
 # Third-party (vendored) dependencies
 
 These repos are large and gitignored; reproduce them by cloning at the pinned
-commit and applying our patch. Only two are needed for the Ensemble-B pipeline:
+commit and applying our patch. Only two are needed for the FT MS3D Ensemble pipeline:
 
 | repo     | role                                                              | env        |
 |----------|-------------------------------------------------------------------|------------|
@@ -43,4 +43,4 @@ out to MS3D's tools with the same interpreter — `ms3d.python` in the config).
   ```
 
 > mmdetection3d and DetZero were used by earlier model variants and are **not**
-> part of Ensemble B; they are kept only on the `model_zoo` branch.
+> part of the FT MS3D Ensemble; they are kept only on the `model_zoo` branch.

@@ -1,4 +1,4 @@
-"""lidar_gt CLI — drive the Ensemble-B pipeline from one experiment YAML.
+"""lidar_gt CLI — drive the FT MS3D Ensemble pipeline from one experiment YAML.
 
     python -m lidar_gt.cli run      --config LIDAR_Groundtruth/configs/ensemble_b.yaml   # full pipeline
     python -m lidar_gt.cli build    --config LIDAR_Groundtruth/configs/ensemble_b.yaml   # stage 1 only

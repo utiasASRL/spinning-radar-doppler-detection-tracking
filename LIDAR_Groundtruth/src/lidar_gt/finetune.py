@@ -1,4 +1,4 @@
-"""Reproduce the two Waymo->Boreas fine-tuned heads (GT v3) used by Ensemble B.
+"""Reproduce the two Waymo->Boreas fine-tuned heads (GT v3) used by FT MS3D Ensemble.
 
 These heads (PV-RCNN++ anchor + center, epoch 10) are 2 of the 6 detectors fused
 in the labelling pipeline. They are a fixed input there; this module exists so

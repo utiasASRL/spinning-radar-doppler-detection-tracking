@@ -1,4 +1,4 @@
-"""The Ensemble-B pipeline — orchestrates the four stages end to end.
+"""The FT MS3D Ensemble pipeline — orchestrates the four stages end to end.
 
     build  ->  detect  ->  fuse  ->  render        (+ evaluate, on a labelled clip)
 
@@ -81,7 +81,7 @@ def run(cfg: PipelineCfg, build: bool = True) -> str:
 
 # ---- consumers of the fused labels -----------------------------------------
 def load_labels(cfg: PipelineCfg) -> Dict[str, Boxes]:
-    """Load the fused Ensemble-B labels as {frame_id: Boxes}."""
+    """Load the fused FT MS3D Ensemble labels as {frame_id: Boxes}."""
     final = Path(cfg.fusion["save_dir"]) / "final_ps_dict.pkl"
     return load_ms3d_labels(str(final), shift_z=cfg.fusion.get("shift_coor", 2.05))
 

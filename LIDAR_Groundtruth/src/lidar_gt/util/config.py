@@ -1,6 +1,6 @@
 """Pipeline config — one YAML per run, deserialized into dataclasses.
 
-This is the single source of truth for the Ensemble-B GT-labeling pipeline. The
+This is the single source of truth for the FT MS3D Ensemble GT-labeling pipeline. The
 CLI builds every stage (dataset build -> detection -> fusion -> render -> eval)
 from it; nothing about the run lives in scratch scripts. See
 ``configs/ensemble_b.yaml`` for the production values and the README for what each

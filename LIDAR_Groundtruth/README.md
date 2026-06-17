@@ -1,15 +1,15 @@
-# LIDAR_Groundtruth — Ensemble-B LiDAR labelling for Boreas
+# LIDAR_Groundtruth — FT MS3D Ensemble LiDAR labelling for Boreas
 
 Generate **vehicle bounding-box ground truth** from Boreas RT LiDAR sequences, to
 supervise a downstream radar-image detector. A LiDAR detector ensemble produces
 tracked 3D boxes per frame; those boxes become the labels the radar model trains
 against.
 
-This branch (`main`) contains **only the production method** — *Ensemble B* — as a
+This branch (`main`) contains **only the production method** — *FT MS3D Ensemble* — as a
 clean, reproducible pipeline. Every model variant we tried, the comparisons, and
 the reproduction notes for them live on the `model_zoo` branch.
 
-> **Ensemble B** = 6 detector heads × {1,2,4} sweeps × {no-TTA, rwf_rwr} = **36
+> **FT MS3D Ensemble** = 6 detector heads × {1,2,4} sweeps × {no-TTA, rwf_rwr} = **36
 > detection views**, fused by MS3D Kernel-Based Fusion → SimpleTrack → temporal
 > refinement into one `final_ps_dict.pkl` of tracked vehicle boxes. The 6 heads:
 > 2× Waymo→Boreas fine-tuned PV-RCNN++ (anchor + center) + Lyft VoxelRCNN

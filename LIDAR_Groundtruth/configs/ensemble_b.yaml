@@ -1,5 +1,5 @@
 # ============================================================================
-# Ensemble B — the production GT-labelling pipeline (LOCKED 2026-06-13).
+# FT MS3D Ensemble — the production GT-labelling pipeline (LOCKED 2026-06-13).
 #
 # 6 detector heads x {1,2,4} sweeps x {no-TTA, rwf_rwr} = 36 detection views,
 # fused by MS3D KBF -> SimpleTrack -> temporal refinement into final_ps_dict.pkl.

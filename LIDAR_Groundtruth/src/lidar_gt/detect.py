@@ -31,15 +31,19 @@ _SET = ["DATA_CONFIG_TAR.DATA_SPLIT.test", "train",
 
 
 def vehicle_filter(pkl_path: str) -> str:
-    """Keep only Vehicle boxes and drop the ego-car box at the lidar origin
-    (centre within 3 m of (0,0)). Writes ``*_veh.pkl`` next to the input."""
+    """Keep only Vehicle boxes and drop the ego-car box, identified as any box
+    whose centre falls inside the ego footprint (in the lidar frame: x in
+    [-0.902, 1.892], y in [-0.66, 0.66], +0.5 m margin). Writes ``*_veh.pkl``
+    next to the input.
+    Logic was changed from a 3m circle radius which could be too large."""
     data = pickle.load(open(pkl_path, "rb"))
     out = []
     for fr in data:
         m = np.array([n == "Vehicle" for n in fr["name"]], dtype=bool)
         b = fr.get("boxes_lidar")
         if b is not None and len(b):
-            m &= (b[:, 0] ** 2 + b[:, 1] ** 2) >= 9.0
+            ego = (np.abs(b[:, 0] - 0.495) <= 1.897) & (np.abs(b[:, 1]) <= 1.16)
+            m &= ~ego
         out.append({k: (v[m] if isinstance(v, np.ndarray) and v.shape[:1] == m.shape else v)
                     for k, v in fr.items()})
     o = pkl_path.replace(".pkl", "_veh.pkl")
@@ -62,7 +66,9 @@ def run_detection(cfg: PipelineCfg, dets_txt: str) -> str:
     """Run every view, vehicle-filter it, and write the ensemble list to
     ``dets_txt`` (one ``path,1,1,1`` line per view). Returns dets_txt."""
     tools = cfg.ms3d.tools
-    out_root = str(Path(cfg.ms3d.root) / "output")
+    # absolute: MS3D tools run with cwd=tools, so the paths we glob and hand to
+    # fusion must be absolute (a relative out_root breaks the fusion stage).
+    out_root = str(Path(cfg.ms3d.root).resolve() / "output")
     data_path = f"../data/{cfg.dataset.seq_name}"
     tasks = _views(cfg)
     gpus = cfg.detect.gpus

@@ -9,8 +9,7 @@ The Boreas / pyboreas yaw convention (Tim's robotics convention) is:
 Note C(phi) = CCW(-phi): pyboreas's stored phi is the NEGATIVE of the standard
 CCW heading used by detectors (OpenPCDet/mmdet3d/MS3D). `Boxes` stores the
 standard heading and converts at the pyboreas boundary: C_lo = CCW(heading)
-= yaw_to_rot(-heading). See boxes.py and exercises/rotation_exercises.ipynb
-(ex4: stored phi is phi_ol, not phi_lo).
+= yaw_to_rot(-heading). stored phi is phi_ol, not phi_lo.
 
 We delegate the matrix construction to pyboreas so there is exactly one
 definition in the codebase.

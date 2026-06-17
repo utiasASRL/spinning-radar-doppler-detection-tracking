@@ -1,0 +1,88 @@
+# ============================================================================
+# Re-fuse + re-render the full Boreas RT route (5629 frames) from the ALREADY
+# COMPUTED detections — no GPU detection sweep. Derived from ensemble_b.yaml
+# (fusion/tracking/temporal params) + route_render_posonly.yaml (render block).
+#
+# Two commands, from the repo root in the `ms3d` conda env:
+#   lidar-gt fuse   --config LIDAR_Groundtruth/configs/route_refuse_b.yaml
+#   lidar-gt render --config LIDAR_Groundtruth/configs/route_refuse_b.yaml
+#
+# WHERE THE DETECTIONS COME FROM
+#   `fuse` reads runs/<name>/ensemble_detections.txt (NOT a path in this YAML).
+#   That manifest is already in place at runs/route_refuse_b/ensemble_detections.txt,
+#   copied from the existing full-route list:
+#     /raid/exi/ms3d_workdir/boreas_ensemble_AB/cfgs/ensemble_detections_B_route.txt
+#   The per-view result_veh.pkl files it points to live under MS3D's output tree
+#   (third_party/MS3D/output/model_zoo/<family>/.../<eval_tag>/result_veh.pkl).
+#
+#   CAVEAT: that manifest has 18 views, not 36 — it is the pre-refactor scratch
+#   run that hit the eval_tag collision (anchor/center collapsed). Reusing it =
+#   18 views. Producing a clean 36-view route set requires re-running `detect`.
+# ============================================================================
+name: route_refuse_b                       # -> runs/route_refuse_b/ensemble_detections.txt
+
+data:
+  root: /raid/exi/
+  sequence: boreas-2024-12-04-11-45        # full RT route, 5629 frames
+  frame_range: null                        # entire sequence
+
+ms3d:
+  root: LIDAR_Groundtruth/third_party/MS3D
+  python: /home/exi/miniconda3/envs/ms3d/bin/python
+
+# Must resolve to the existing MS3D/data symlink so fuse finds poses/odom.
+# The route workdir is symlinked as ../data/boreas_route_full (already exists),
+# so seq_name matches that link name rather than the inner sequence ("fullroute").
+dataset:
+  workdir: /raid/exi/ms3d_workdir/boreas_route_full
+  seq_name: boreas_route_full
+
+# --- TWEAK HERE: KBF fusion -> SimpleTrack -> temporal refinement -------------
+# Identical to the locked Ensemble-B params; edit freely, this is the tuning
+# surface. save_dir is a NEW dir so the existing ps_B_route labels are untouched.
+fusion:
+  save_dir: /raid/exi/ms3d_workdir/boreas_route_full/ps_route_refuse_b
+  shift_coor: 2.05
+  PS_SCORE_TH:
+    POS_TH: [0.8, 0.7, 0.5]
+    NEG_TH: [0.3, 0.3, 0.3]
+  ENSEMBLE_KBF:
+    DISCARD: [4, 4, 2]
+    RADIUS:  [1.5, 0.3, 0.2]
+    NMS:     [0.1, 0.3, 0.1]
+  TRACKING:
+    VEH_ALL:
+      RUNNING:    {SCORE_TH: 0.7, MAX_AGE_SINCE_UPDATE: 5, MIN_HITS_TO_BIRTH: 1, ASSO: giou,   ASSO_TH: 1.0}
+      REDUNDANCY: {SCORE_TH: 0.3, MAX_REDUNDANCY_AGE: 3, ASSO_TH: 0.0}
+    VEH_STATIC:
+      RUNNING:    {SCORE_TH: 0.5, MAX_AGE_SINCE_UPDATE: 3, MIN_HITS_TO_BIRTH: 2, ASSO: iou_2d, ASSO_TH: 0.5}
+      REDUNDANCY: {SCORE_TH: 0.1, MAX_REDUNDANCY_AGE: 2, ASSO_TH: 0.5}
+    PEDESTRIAN:
+      RUNNING:    {SCORE_TH: 0.3, MAX_AGE_SINCE_UPDATE: 2, MIN_HITS_TO_BIRTH: 2, ASSO: giou,   ASSO_TH: 0.8}
+      REDUNDANCY: {SCORE_TH: 0.1, MAX_REDUNDANCY_AGE: 3, ASSO_TH: 0.2}
+  TEMPORAL_REFINEMENT:
+    TRACK_FILTERING:
+      MIN_NUM_STATIC_VEH_TRACKS: 10
+      MIN_NUM_PED_TRACKS: 10
+      MIN_DETS_ABOVE_POS_TH_FOR_TRACKS_VEH_ALL: 4
+      MIN_DETS_ABOVE_POS_TH_FOR_TRACKS_VEH_STATIC: 5
+      MIN_DETS_ABOVE_POS_TH_FOR_TRACKS_PED: 2
+      USE_STATIC_PED_TRACKS: false
+    ROLLING_KBF:
+      MIN_STATIC_SCORE: 0.8
+      ROLLING_KDE_WINDOW: 15
+    PROPAGATE_BOXES:
+      MIN_STATIC_TRACKS: 10
+      N_EXTRA_FRAMES: 10
+      DEGRADE_FACTOR: 0.99
+      MIN_SCORE_CLIP: 0.3
+
+# --- TWEAK HERE: render (reads final_ps_dict.pkl from fusion.save_dir) --------
+render:
+  out: /raid/exi/boreas-2024-12-04-11-45/eric_viz_out/route_refuse_b.mp4
+  fps: 10
+  score_thr: 0.8                           # positive-only (vehicle POS_TH); lower to see more
+  bev_lim: 80.0
+  panels: [camera, bev]
+  front_color: [0, 255, 255]               # yellow front face (BGR), heading sanity check
+  show_score: true

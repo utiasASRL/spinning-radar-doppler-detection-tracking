@@ -2,7 +2,7 @@
 
 Two formats appear in this pipeline:
 
-  ``ms3d_pkl``      MS3D ``final_ps_dict.pkl`` — the fused Ensemble-B labels:
+  ``ms3d_pkl``      MS3D ``final_ps_dict.pkl`` — the fused FT MS3D Ensemble labels:
                     {fid: {gt_boxes (N,9 [x,y,z,l,w,h,yaw,cls,score]), track_ids}}.
                     This is the output we render, evaluate, and build tracks from.
   ``openpcdet_pkl`` one detection head's ``result.pkl`` — a list of

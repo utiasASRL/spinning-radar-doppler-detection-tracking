@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "lidar_gt"
 version = "1.0.0"
-description = "Ensemble-B LiDAR ground-truth labelling pipeline for Boreas (MS3D-backed)."
+description = "FT MS3D Ensemble LiDAR ground-truth labelling pipeline for Boreas (MS3D-backed)."
 requires-python = ">=3.8"
 dependencies = [
     "numpy",
