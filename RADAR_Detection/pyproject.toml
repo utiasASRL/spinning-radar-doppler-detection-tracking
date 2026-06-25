@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "radar_det"
+version = "0.1.0"
+description = "Radar BEV object detection on Boreas — per-image CNN baseline (Cartesian BEV + CenterNet)."
+requires-python = ">=3.8"
+# torch, torchvision, numpy, opencv, pyyaml, pyboreas and lidar_gt are provided by the
+# `radar` conda env (editable installs). Install this package with `--no-deps` so pip
+# never touches the env's CUDA-matched torch build.
+dependencies = []
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

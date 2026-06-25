@@ -1,0 +1,42 @@
+"""Step 6 gate: the Trainer runs an epoch, logs train/val loss, and checkpoints."""
+import numpy as np
+import torch
+from torch.utils.data import Dataset
+
+from radar_det.data.bev import BevGrid
+from radar_det.models.resnet_centernet import ResNetCenterNet
+from radar_det.train.trainer import Trainer
+from lidar_gt.boxes import Boxes
+
+_GT = np.array([[10.0, 5.0, 0, 4.6, 2.0, 1.7, 0.3],
+                [-15.0, 8.0, 0, 5.0, 2.2, 1.7, -1.0]])
+
+
+class _Fake(Dataset):
+    def __init__(self, n, size):
+        self.items = [{"image": torch.randn(1, size, size), "boxes": Boxes(_GT),
+                       "ignore": np.zeros(2, bool), "frame_id": str(i), "clip": 0}
+                      for i in range(n)]
+
+    def __len__(self):
+        return len(self.items)
+
+    def __getitem__(self, i):
+        return self.items[i]
+
+
+def test_trainer_runs_and_checkpoints(tmp_path):
+    grid = BevGrid(range_m=75.2, size=64)
+    model = ResNetCenterNet(grid=grid, pretrained=False)
+    t = Trainer(model, _Fake(4, 64), _Fake(2, 64), epochs=1, batch_size=2,
+                device="cpu", amp=False, ckpt_dir=tmp_path, log_every=0)
+    hist = t.train()
+
+    assert len(hist["train"]) == 1 and np.isfinite(hist["train"][0])
+    assert hist["val"][0] is not None and np.isfinite(hist["val"][0])
+    assert (tmp_path / "last.pt").exists()
+
+    # load round-trips parameters into a fresh model
+    model2 = ResNetCenterNet(grid=grid, pretrained=False)
+    Trainer(model2, _Fake(1, 64), device="cpu", amp=False).load(tmp_path / "last.pt")
+    assert torch.allclose(next(model.parameters()).detach(), next(model2.parameters()).detach())

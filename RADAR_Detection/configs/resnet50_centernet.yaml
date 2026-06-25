@@ -1,0 +1,24 @@
+name: resnet50_centernet
+
+data:
+  root: /raid/exi
+  sequences:
+    - seq: boreas-2024-12-04-11-45            # fullroute
+      ps_dict: /raid/exi/ms3d_workdir/boreas_route_full/tuning/baseline_36view/ps_ensemble_b/final_ps_dict.pkl
+  bev: {range_m: 75.2, size: 1024}            # center-cropped to lidar extent, 0.147 m/px
+  max_dt_us: 60000
+  split: [0.7, 0.15, 0.15]                    # contiguous temporal train/val/test
+
+model: {name: resnet_centernet, depth: 50, pretrained: true}
+
+train:
+  lr: 0.001
+  epochs: 30
+  batch_size: 4
+  num_workers: 4
+  amp: true
+  out_dir: /raid/exi/radar_det_out/resnet50_centernet
+
+eval:
+  score_thr: 0.05
+  iou_thrs: [0.3, 0.5, 0.7]
