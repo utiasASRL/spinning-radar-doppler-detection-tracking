@@ -18,6 +18,7 @@ from .data.bev import BevGrid
 from .data.radar import RadarClip
 from .data.labels import RadarLabeler
 from .data.dataset import RadarDetDataset, temporal_split
+from .data.augment import AugmentedDataset, build_augment
 from .models.build import build_detector
 from .train.trainer import Trainer
 from .eval.evaluator import Evaluator
@@ -46,6 +47,11 @@ def cmd_train(cfg):
     train_set, val_set, test_set = temporal_split(dataset, tuple(cfg.data.split))
     print(f"dataset: {len(dataset)} frames -> "
           f"train {len(train_set)} / val {len(val_set)} / test {len(test_set)}")
+    aug = build_augment(cfg, grid)
+    if aug is not None:
+        train_set = AugmentedDataset(train_set, aug)
+        print(f"augment (train only): rotation +/-{aug.rotation_deg:g} deg, "
+              f"hflip {aug.p_hflip:g}, vflip {aug.p_vflip:g}")
     model = build_detector(cfg.model, grid)
     Trainer(model, train_set, val_set, lr=cfg.train.lr, epochs=cfg.train.epochs,
             batch_size=cfg.train.batch_size, num_workers=cfg.train.num_workers,

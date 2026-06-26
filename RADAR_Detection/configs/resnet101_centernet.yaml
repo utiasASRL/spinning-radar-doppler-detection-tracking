@@ -17,6 +17,7 @@ train:
   batch_size: 4
   num_workers: 4
   amp: true
+  augment: {rotation_deg: 180, p_hflip: 0.5, p_vflip: 0.5}   # train-only BEV aug
   out_dir: /raid/exi/radar_det_out/resnet101_centernet
 
 eval:
