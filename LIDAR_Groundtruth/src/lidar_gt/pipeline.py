@@ -58,16 +58,23 @@ def stage_fuse(cfg: PipelineCfg) -> str:
     return run_fusion(cfg, ps)
 
 
-def stage_render(cfg: PipelineCfg) -> str:
+def stage_mctrack(cfg: PipelineCfg) -> str:
+    """Post-fusion: re-track final_ps_dict.pkl with MCTrack (offline) -> persistent
+    track_ids + interpolation + world velocity, written as final_ps_dict_mctrack.pkl."""
+    from .mctrack import run_offline_tracking
+    return run_offline_tracking(cfg)
+
+
+def stage_render(cfg: PipelineCfg, fname: str = "final_ps_dict.pkl", out: str = None) -> str:
     data = BoreasData(cfg.data.root, cfg.data.sequence)
     fids = _frames(data, cfg)
-    labels = load_labels(cfg)
+    labels = load_labels(cfg, fname)
     fc = tuple(cfg.render.front_color) if cfg.render.front_color else None
     vb = VideoBuilder(data, fps=cfg.render.fps, score_thr=cfg.render.score_thr,
                       bev_lim=cfg.render.bev_lim, panels=cfg.render.panels,
                       front_color=fc, show_score=cfg.render.show_score,
-                      rotate_deg=cfg.data.rotate_deg)
-    out = vb.build(labels, cfg.render.out, fids)
+                      rotate_deg=cfg.data.rotate_deg, show_velocity=cfg.render.show_velocity)
+    out = vb.build(labels, out or cfg.render.out, fids)
     print(f"[render] wrote {out}", flush=True)
     return out
 
@@ -82,12 +89,13 @@ def run(cfg: PipelineCfg, build: bool = True) -> str:
 
 
 # ---- consumers of the fused labels -----------------------------------------
-def load_labels(cfg: PipelineCfg) -> Dict[str, Boxes]:
+def load_labels(cfg: PipelineCfg, fname: str = "final_ps_dict.pkl") -> Dict[str, Boxes]:
     """Load the fused FT MS3D Ensemble labels as {frame_id: Boxes}, in the lidar
     frame. final_ps is stored in the vehicle-aligned (rotated) frame for downstream
     radar; we undo the +deg rotation here so render/eval line up with the camera
-    calib and the lidar-frame GT."""
-    final = Path(cfg.fusion["save_dir"]) / "final_ps_dict.pkl"
+    calib and the lidar-frame GT. `fname` selects which labels file under
+    fusion.save_dir to load (e.g. the MCTrack-retracked final_ps_dict_mctrack.pkl)."""
+    final = Path(cfg.fusion["save_dir"]) / fname
     labels = load_ms3d_labels(str(final), shift_z=cfg.fusion.get("shift_coor", 2.05))
     if cfg.data.rotate_deg:
         T = rot_z(-cfg.data.rotate_deg)

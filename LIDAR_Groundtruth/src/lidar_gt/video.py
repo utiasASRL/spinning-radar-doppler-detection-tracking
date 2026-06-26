@@ -32,12 +32,15 @@ class VideoBuilder:
     def __init__(self, data: BoreasData, fps: int = 10, bev_lim: float = 80.0,
                  score_thr: float = 0.3, panels: Sequence[str] = ("camera", "bev"),
                  box_color=(0, 255, 0), classes: Sequence[str] = None,
-                 front_color=None, show_score: bool = False, rotate_deg: float = 0.0):
+                 front_color=None, show_score: bool = False, rotate_deg: float = 0.0,
+                 show_velocity: bool = False):
         self.data, self.fps, self.bev_lim = data, fps, bev_lim
         self.score_thr, self.panels, self.box_color = score_thr, tuple(panels), box_color
         self.classes = tuple(classes) if classes else None   # render only these classes (None=all)
         # opt-in: distinct front-face color (cv2 BGR for camera) + per-box score text
         self.front_color, self.show_score = front_color, show_score
+        # opt-in: BEV per-box world-velocity arrows (needs Boxes.velocities, e.g. MCTrack labels)
+        self.show_velocity = show_velocity
         # show the BEV in the vehicle-aligned (rotated) frame; camera stays lidar-frame
         # (calib is lidar-frame) and labels arrive un-rotated, so we re-apply +deg here.
         self.rotate_deg = rotate_deg
@@ -74,6 +77,26 @@ class VideoBuilder:
                             front_color=self.front_color, show_score=self.show_score)
         return img
 
+    def _draw_velocity(self, ax, boxes: Boxes, frame_id, seconds: float = 1.0, min_speed: float = 0.5):
+        """Draw each box's world velocity as a BEV arrow (~`seconds` of travel) with a
+        km/h label. ``boxes`` are already in the BEV (rotated-lidar) frame; their
+        ``velocities`` are world-frame, so rotate them into the BEV frame via the ego
+        pose: v_bev = R(rotate_deg) . R_lidar_world . v_world. Stationary boxes skipped."""
+        if boxes.velocities is None or len(boxes) == 0:
+            return
+        R_lw = self.data.pose(frame_id)[:3, :3].T                 # world -> lidar rotation
+        Rb = rot_z(self.rotate_deg)[:2, :2] @ R_lw[:2, :2]        # world -> BEV (rotated-lidar)
+        for i in range(len(boxes)):
+            speed = float(np.hypot(*boxes.velocities[i]))
+            if speed < min_speed:                                 # skip parked/stationary (no clutter)
+                continue
+            vb = Rb @ boxes.velocities[i]
+            x, y = boxes.boxes[i, 0], boxes.boxes[i, 1]
+            ax.arrow(x, y, vb[0] * seconds, vb[1] * seconds, head_width=1.2, head_length=1.6,
+                     fc="#ff5aa0", ec="#ff5aa0", length_includes_head=True, linewidth=1.0, zorder=5)
+            ax.text(x + vb[0] * seconds, y + vb[1] * seconds, f"{speed * 3.6:.0f}", color="#ff8ac0",
+                    fontsize=4, ha="center", va="bottom", zorder=5)
+
     def _bev_panel(self, frame_id, boxes, gt_boxes=None) -> np.ndarray:
         pts = self.data.points(frame_id)
         if self.rotate_deg:                                  # vehicle-aligned BEV
@@ -93,6 +116,8 @@ class VideoBuilder:
         else:
             boxes.render_bev(ax, color="#00ff00", label_ids=True,
                              draw_score=self.show_score)          # no yellow front in BEV
+        if self.show_velocity:
+            self._draw_velocity(ax, boxes, frame_id)
         ax.plot(0, 0, marker="x", color="red", markersize=8, mew=2)
         ax.set_xlim(-self.bev_lim, self.bev_lim); ax.set_ylim(-self.bev_lim, self.bev_lim)
         ax.set_aspect("equal"); ax.set_facecolor("black")

@@ -56,6 +56,17 @@ class MS3DCfg:
 
 
 @dataclass
+class MCTrackCfg:
+    """The vendored MCTrack install — the offline post-fusion tracker. Like MS3D
+    it is called as a black box (its tracker core, via mctrack_runner.py in the
+    `mctrack` conda env) and never edited. `config` is the tracking-only MCTrack
+    YAML (see configs/mctrack/boreas_offline.yaml)."""
+    root: str = "LIDAR_Groundtruth/third_party/MCTrack"
+    python: str = "python"                        # interpreter for the `mctrack` conda env
+    config: str = "LIDAR_Groundtruth/configs/mctrack/boreas_offline.yaml"
+
+
+@dataclass
 class DatasetCfg:
     """Where the MS3D CustomDataset is materialized (outputs only, on /raid)."""
     workdir: str = "/raid/exi/ms3d_workdir/boreas_route_full"
@@ -94,6 +105,7 @@ class RenderCfg:
     panels: List[str] = field(default_factory=lambda: ["camera", "bev"])
     front_color: Optional[List[int]] = field(default_factory=lambda: [0, 255, 255])  # yellow (BGR)
     show_score: bool = True
+    show_velocity: bool = False                  # BEV world-velocity arrows (needs MCTrack labels)
 
 
 @dataclass
@@ -108,6 +120,7 @@ class PipelineCfg:
     name: str
     data: DataCfg = field(default_factory=DataCfg)
     ms3d: MS3DCfg = field(default_factory=MS3DCfg)
+    mctrack: MCTrackCfg = field(default_factory=MCTrackCfg)
     dataset: DatasetCfg = field(default_factory=DatasetCfg)
     detect: DetectCfg = field(default_factory=DetectCfg)
     # fusion is a passthrough dict (save_dir, shift_coor, kbf, ps_score_th,
@@ -131,6 +144,7 @@ class PipelineCfg:
             name=d["name"],
             data=DataCfg(**d.get("data", {})),
             ms3d=MS3DCfg(**d.get("ms3d", {})),
+            mctrack=MCTrackCfg(**d.get("mctrack", {})),
             dataset=DatasetCfg(**d.get("dataset", {})),
             detect=DetectCfg(heads=[HeadCfg(**h) for h in det.get("heads", [])],
                              **{k: v for k, v in det.items() if k != "heads"}),

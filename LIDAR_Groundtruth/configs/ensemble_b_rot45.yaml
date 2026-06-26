@@ -29,6 +29,11 @@ ms3d:
   root: LIDAR_Groundtruth/third_party/MS3D
   python: /home/exi/miniconda3/envs/ms3d/bin/python
 
+mctrack:                                 # offline post-fusion tracker (stage 3b) -> final_ps_dict_mctrack.pkl
+  root: LIDAR_Groundtruth/third_party/MCTrack
+  python: /home/exi/miniconda3/envs/mctrack/bin/python
+  config: LIDAR_Groundtruth/configs/mctrack/boreas_offline.yaml
+
 dataset:                                 # distinct workdir/seq so it never overwrites the un-rotated build
   workdir: /raid/exi/ms3d_workdir/boreas_route_full_rot45
   seq_name: fullroute_rot45
@@ -112,6 +117,7 @@ render:
   score_thr: 0.8
   bev_lim: 80.0
   panels: [camera, bev]
+  show_velocity: true                    # BEV world-velocity arrows (km/h) on the MCTrack render
   front_color: [0, 255, 255]             # yellow front face (BGR), heading sanity check
   show_score: true
 

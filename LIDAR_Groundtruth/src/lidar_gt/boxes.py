@@ -23,7 +23,7 @@ from .util.transforms import yaw_to_rot2d, yaw_to_rot, rot_to_yaw, transform_poi
 
 
 class Boxes:
-    def __init__(self, boxes, scores=None, labels=None, track_ids=None):
+    def __init__(self, boxes, scores=None, labels=None, track_ids=None, velocities=None):
         self.boxes = np.asarray(boxes, dtype=np.float64).reshape(-1, 7)
         n = len(self.boxes)
         self.scores = np.ones(n) if scores is None else np.asarray(scores, dtype=np.float64).reshape(n)
@@ -31,6 +31,11 @@ class Boxes:
                        else np.asarray(labels, dtype=object).reshape(n))
         self.track_ids = (np.full(n, -1, dtype=np.int64) if track_ids is None
                           else np.asarray(track_ids, dtype=np.int64).reshape(n))
+        # optional per-box world-frame velocity [vx, vy] (m/s); None unless the labels
+        # carry it (MCTrack output). It is a world-frame vector, so transform() leaves
+        # it unchanged — the BEV renderer converts to display axes via the ego pose.
+        self.velocities = (None if velocities is None
+                           else np.asarray(velocities, dtype=np.float64).reshape(n, 2))
 
     # ---- constructors -------------------------------------------------------
     @classmethod
@@ -72,7 +77,8 @@ class Boxes:
         return len(self.boxes)
 
     def __getitem__(self, mask) -> "Boxes":
-        return Boxes(self.boxes[mask], self.scores[mask], self.labels[mask], self.track_ids[mask])
+        v = None if self.velocities is None else self.velocities[mask]
+        return Boxes(self.boxes[mask], self.scores[mask], self.labels[mask], self.track_ids[mask], v)
 
     @property
     def centers(self) -> np.ndarray:
@@ -113,7 +119,7 @@ class Boxes:
         new[:, :3] = transform_points(T, self.boxes[:, :3])
         dyaw = -rot_to_yaw(np.asarray(T)[:3, :3])  # standard angle of T's rotation
         new[:, 6] = self.boxes[:, 6] + dyaw
-        return Boxes(new, self.scores, self.labels, self.track_ids)
+        return Boxes(new, self.scores, self.labels, self.track_ids, self.velocities)
 
     def filter_by_score(self, thr: float) -> "Boxes":
         return self[self.scores >= thr]
@@ -123,7 +129,7 @@ class Boxes:
 
     def shift_z(self, dz: float) -> "Boxes":
         new = self.boxes.copy(); new[:, 2] += dz
-        return Boxes(new, self.scores, self.labels, self.track_ids)
+        return Boxes(new, self.scores, self.labels, self.track_ids, self.velocities)
 
     # ---- rendering ----------------------------------------------------------
     def render_bev(self, ax, color="#00ff00", lw=1.4, draw_heading=True, label_ids=False,

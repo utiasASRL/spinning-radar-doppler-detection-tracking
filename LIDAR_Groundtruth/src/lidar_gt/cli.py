@@ -13,9 +13,15 @@ The YAML is the experiment; there are no per-run scratch scripts.
 from __future__ import annotations
 import argparse
 import json
+from pathlib import Path
 
 from . import pipeline
 from .util.config import PipelineCfg
+
+def _mctrack_video(c):
+    o = Path(c.render.out)
+    return str(o.with_name(o.stem + "_mctrack" + o.suffix))
+
 
 _CMDS = {
     "run": lambda c: pipeline.run(c),
@@ -24,6 +30,9 @@ _CMDS = {
     "fuse": pipeline.stage_fuse,
     "render": pipeline.stage_render,
     "fuse_render": lambda c: (pipeline.stage_fuse(c), pipeline.stage_render(c)),
+    "mctrack": lambda c: print(pipeline.stage_mctrack(c)),
+    "render_mctrack": lambda c: pipeline.stage_render(
+        c, fname="final_ps_dict_mctrack.pkl", out=_mctrack_video(c)),
     "evaluate": lambda c: print(json.dumps(pipeline.evaluate(c), indent=2)),
 }
 

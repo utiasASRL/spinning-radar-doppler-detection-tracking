@@ -35,7 +35,8 @@ def load_ms3d_labels(path: str, shift_z: float = 2.05) -> Dict[str, Boxes]:
         b = gb[:, :7].copy()
         b[:, 2] -= shift_z
         names = [CLS_ID_TO_NAME.get(int(abs(c)), "Vehicle") for c in gb[:, 7]]
-        out[str(fid)] = Boxes(b, scores=gb[:, 8], labels=names, track_ids=e.get("track_ids"))
+        out[str(fid)] = Boxes(b, scores=gb[:, 8], labels=names, track_ids=e.get("track_ids"),
+                              velocities=e.get("global_velocity"))
     return out
 
 
