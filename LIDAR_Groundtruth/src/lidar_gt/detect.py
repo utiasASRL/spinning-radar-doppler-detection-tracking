@@ -30,11 +30,12 @@ _SET = ["DATA_CONFIG_TAR.DATA_SPLIT.test", "train",
         "MODEL.POST_PROCESSING.EVAL_METRIC", "none"]
 
 
-def vehicle_filter(pkl_path: str) -> str:
-    """Keep only Vehicle boxes and drop the ego-car box, identified as any box
-    whose centre falls inside the ego footprint (in the lidar frame: x in
-    [-0.902, 1.892], y in [-0.66, 0.66], +0.5 m margin). Writes ``*_veh.pkl``
-    next to the input.
+def vehicle_filter(pkl_path: str, ego_rect=None) -> str:
+    """Keep only Vehicle boxes and drop the ego-car box. With the vehicle-aligned
+    rotation on, ``ego_rect`` = [x0,x1,y0,y1] is the ego footprint IN THE ROTATED
+    detection frame (the ego is axis-aligned there). Without it, fall back to the
+    original lidar-frame footprint (x in [-0.902, 1.892], y in [-0.66, 0.66],
+    +0.5 m margin). Writes ``*_veh.pkl`` next to the input.
     Logic was changed from a 3m circle radius which could be too large."""
     data = pickle.load(open(pkl_path, "rb"))
     out = []
@@ -42,7 +43,11 @@ def vehicle_filter(pkl_path: str) -> str:
         m = np.array([n == "Vehicle" for n in fr["name"]], dtype=bool)
         b = fr.get("boxes_lidar")
         if b is not None and len(b):
-            ego = (np.abs(b[:, 0] - 0.495) <= 1.897) & (np.abs(b[:, 1]) <= 1.16)
+            if ego_rect is not None:
+                x0, x1, y0, y1 = ego_rect
+                ego = (b[:, 0] >= x0) & (b[:, 0] <= x1) & (b[:, 1] >= y0) & (b[:, 1] <= y1)
+            else:
+                ego = (np.abs(b[:, 0] - 0.495) <= 1.897) & (np.abs(b[:, 1]) <= 1.16)
             m &= ~ego
         out.append({k: (v[m] if isinstance(v, np.ndarray) and v.shape[:1] == m.shape else v)
                     for k, v in fr.items()})
@@ -93,7 +98,7 @@ def run_detection(cfg: PipelineCfg, dets_txt: str) -> str:
             hits = glob.glob(f"{out_root}/**/{et}/result.pkl", recursive=True)
             if not hits:
                 raise RuntimeError(f"no result.pkl for view {et}")
-            produced[et] = vehicle_filter(hits[0])
+            produced[et] = vehicle_filter(hits[0], cfg.data.ego_rect)
             print(f"[detect] GPU{gpu} DONE {et}", flush=True)
 
     print(f"[detect] {len(tasks)} views across GPUs {gpus}", flush=True)

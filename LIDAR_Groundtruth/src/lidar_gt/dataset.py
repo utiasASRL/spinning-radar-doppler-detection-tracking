@@ -19,6 +19,7 @@ import numpy as np
 
 from .data import BoreasData
 from .util.config import PipelineCfg
+from .util.transforms import rot_z
 
 # Dataset config template (mirrors MS3D's custom_dataset_da.yaml). Only DATA_PATH
 # and the split/info names vary per run, so we generate it rather than patch it.
@@ -73,14 +74,24 @@ def build_dataset(cfg: PipelineCfg) -> str:
     lidar_dir.mkdir(parents=True, exist_ok=True)
     (Path(wd) / "ImageSets").mkdir(parents=True, exist_ok=True)
 
+    # vehicle-align: rotate every sweep +deg CCW about z AND conjugate each pose by
+    # the same rotation, so MS3D's 4-sweep accumulation stays exact in the rotated
+    # frame (proven: rotated_accum == R @ unrotated_accum). Detection/fusion then
+    # run vehicle-aligned; final_ps comes out in this frame.
+    R4 = rot_z(cfg.data.rotate_deg).astype(np.float32) if cfg.data.rotate_deg else None
+
     infos, poses = [], []
     for i, fid in enumerate(fids):
         pts = data.points(fid)[:, :3].astype(np.float32)
+        if R4 is not None:
+            pts = pts @ R4[:3, :3].T              # p' = R @ p
         lp = str(lidar_dir / f"{fid}.npy")
         np.save(lp, pts)
         p = data.pose(fid).astype(np.float32)
         bp = p.copy()
         bp[:3, :3] = p[:3, :3].T                  # MS3D transposes the rotation block
+        if R4 is not None:
+            bp = R4 @ bp @ R4.T                   # conjugate (R4^-1 == R4.T): keeps accumulation consistent
         poses.append(bp)
         infos.append({"frame_id": str(fid), "timestamp": int(fid),
                       "point_cloud": {"lidar_sequence": seq, "sample_idx": i, "num_features": 3},

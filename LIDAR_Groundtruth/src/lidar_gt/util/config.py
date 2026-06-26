@@ -13,12 +13,28 @@ from typing import List, Optional
 import yaml
 
 
+def _expand(obj, token: str, val: str):
+    """Recursively replace `token` with `val` in every string leaf of a parsed
+    YAML structure. Used so one `experiment_name` field can drive save_dir/out."""
+    if isinstance(obj, str):
+        return obj.replace(token, val)
+    if isinstance(obj, dict):
+        return {k: _expand(v, token, val) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_expand(v, token, val) for v in obj]
+    return obj
+
+
 @dataclass
 class DataCfg:
     """The Boreas clip to label (and, for `evaluate`, the labelled clip)."""
     root: str = "/raid/exi/"
     sequence: str = "boreas-2024-12-04-11-45"
     frame_range: Optional[List[int]] = None      # [i0, i1] indices into frame_ids()
+    rotate_deg: float = 0.0                       # rotate the cloud +deg CCW about z before detect/fuse (vehicle-align);
+                                                  # final_ps stays in this frame, render/eval undo it (downstream radar rotates -deg)
+    ego_rect: Optional[List[float]] = None        # [x0,x1,y0,y1] ego footprint IN THE ROTATED detection frame; drop boxes centred here
+    ego_strip_neg_only: bool = True               # final_ps ego strip: drop only cls<0 (below-PS_TH) boxes, keep confident ones
 
 
 @dataclass
@@ -104,6 +120,12 @@ class PipelineCfg:
     @classmethod
     def from_yaml(cls, path: str) -> "PipelineCfg":
         d = yaml.safe_load(open(path))
+        # optional fusion.experiment_name: substitutes {experiment_name} into any
+        # string in the YAML (save_dir, render.out, ...). Popped so it doesn't leak
+        # into the MS3D ps_config (the fusion block is written verbatim).
+        exp = d.get("fusion", {}).pop("experiment_name", None)
+        if exp:
+            d = _expand(d, "{experiment_name}", str(exp))
         det = d.get("detect", {})
         return cls(
             name=d["name"],

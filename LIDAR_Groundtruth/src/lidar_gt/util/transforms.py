@@ -41,6 +41,19 @@ def se3(R: np.ndarray, t: np.ndarray) -> np.ndarray:
                           np.asarray(t, dtype=np.float64).reshape(3, 1))
 
 
+def rot_z(deg: float) -> np.ndarray:
+    """4x4 rotation about +z by ``deg`` degrees, standard CCW (the box-heading
+    convention). Used to put the cloud into the vehicle-aligned frame before
+    detection and to undo it afterwards; the sign matches `Boxes.transform`, so
+    ``Boxes.transform(rot_z(-deg))`` exactly inverts a +deg point rotation."""
+    a = np.deg2rad(float(deg))
+    c, s = np.cos(a), np.sin(a)
+    T = np.eye(4)
+    T[0, 0], T[0, 1] = c, -s
+    T[1, 0], T[1, 1] = s, c
+    return T
+
+
 def transform_points(T: np.ndarray, pts: np.ndarray) -> np.ndarray:
     """Apply a 4x4 transform to (N,3) points. Returns (N,3)."""
     pts = np.asarray(pts, dtype=np.float64)

@@ -19,6 +19,7 @@ from .detectors import load_ms3d_labels
 from .eval import Evaluator
 from .fusion import run_fusion, write_ps_config
 from .util.config import PipelineCfg
+from .util.transforms import rot_z
 from .video import VideoBuilder
 
 
@@ -64,7 +65,8 @@ def stage_render(cfg: PipelineCfg) -> str:
     fc = tuple(cfg.render.front_color) if cfg.render.front_color else None
     vb = VideoBuilder(data, fps=cfg.render.fps, score_thr=cfg.render.score_thr,
                       bev_lim=cfg.render.bev_lim, panels=cfg.render.panels,
-                      front_color=fc, show_score=cfg.render.show_score)
+                      front_color=fc, show_score=cfg.render.show_score,
+                      rotate_deg=cfg.data.rotate_deg)
     out = vb.build(labels, cfg.render.out, fids)
     print(f"[render] wrote {out}", flush=True)
     return out
@@ -81,9 +83,16 @@ def run(cfg: PipelineCfg, build: bool = True) -> str:
 
 # ---- consumers of the fused labels -----------------------------------------
 def load_labels(cfg: PipelineCfg) -> Dict[str, Boxes]:
-    """Load the fused FT MS3D Ensemble labels as {frame_id: Boxes}."""
+    """Load the fused FT MS3D Ensemble labels as {frame_id: Boxes}, in the lidar
+    frame. final_ps is stored in the vehicle-aligned (rotated) frame for downstream
+    radar; we undo the +deg rotation here so render/eval line up with the camera
+    calib and the lidar-frame GT."""
     final = Path(cfg.fusion["save_dir"]) / "final_ps_dict.pkl"
-    return load_ms3d_labels(str(final), shift_z=cfg.fusion.get("shift_coor", 2.05))
+    labels = load_ms3d_labels(str(final), shift_z=cfg.fusion.get("shift_coor", 2.05))
+    if cfg.data.rotate_deg:
+        T = rot_z(-cfg.data.rotate_deg)
+        labels = {f: b.transform(T) for f, b in labels.items()}
+    return labels
 
 
 def evaluate(cfg: PipelineCfg) -> dict:

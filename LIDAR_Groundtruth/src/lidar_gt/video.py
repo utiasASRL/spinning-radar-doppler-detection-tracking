@@ -19,6 +19,7 @@ import matplotlib.pyplot as plt
 
 from .boxes import Boxes
 from .data import BoreasData
+from .util.transforms import rot_z
 
 # 12 edges of the 8 corners produced by Boxes.corners_3d (bottom 0-3, top 4-7)
 _EDGES = [(0, 1), (1, 2), (2, 3), (3, 0), (4, 5), (5, 6), (6, 7), (7, 4),
@@ -31,12 +32,15 @@ class VideoBuilder:
     def __init__(self, data: BoreasData, fps: int = 10, bev_lim: float = 80.0,
                  score_thr: float = 0.3, panels: Sequence[str] = ("camera", "bev"),
                  box_color=(0, 255, 0), classes: Sequence[str] = None,
-                 front_color=None, show_score: bool = False):
+                 front_color=None, show_score: bool = False, rotate_deg: float = 0.0):
         self.data, self.fps, self.bev_lim = data, fps, bev_lim
         self.score_thr, self.panels, self.box_color = score_thr, tuple(panels), box_color
         self.classes = tuple(classes) if classes else None   # render only these classes (None=all)
         # opt-in: distinct front-face color (cv2 BGR for camera) + per-box score text
         self.front_color, self.show_score = front_color, show_score
+        # show the BEV in the vehicle-aligned (rotated) frame; camera stays lidar-frame
+        # (calib is lidar-frame) and labels arrive un-rotated, so we re-apply +deg here.
+        self.rotate_deg = rotate_deg
 
     def _draw_proj(self, img, boxes: Boxes, color, front_color=None, show_score=False):
         W = img.shape[1]
@@ -72,6 +76,12 @@ class VideoBuilder:
 
     def _bev_panel(self, frame_id, boxes, gt_boxes=None) -> np.ndarray:
         pts = self.data.points(frame_id)
+        if self.rotate_deg:                                  # vehicle-aligned BEV
+            T = rot_z(self.rotate_deg)
+            pts = pts.copy(); pts[:, :2] = pts[:, :2] @ T[:2, :2].T
+            boxes = boxes.transform(T)
+            if gt_boxes is not None:
+                gt_boxes = gt_boxes.transform(T)
         fig, ax = plt.subplots(figsize=(8, 8), dpi=100)
         ax.scatter(pts[:, 0], pts[:, 1], s=0.2, c="0.55", linewidths=0)
         if gt_boxes is not None:

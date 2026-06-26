@@ -18,6 +18,7 @@ import pickle
 import subprocess
 from pathlib import Path
 
+import numpy as np
 import yaml
 
 from .util.config import PipelineCfg
@@ -48,6 +49,34 @@ def write_ps_config(cfg: PipelineCfg, dets_txt: str, data_cfg_path: str, out_dir
     return str(out.resolve())
 
 
+def _strip_ego(final_path: str, ego_rect, neg_only: bool) -> None:
+    """Drop the ego-car box from final_ps_dict in place. ``ego_rect`` = [x0,x1,y0,y1]
+    in the (rotated) detection frame; a box is ego if its centre is inside it. The
+    detection-stage ``vehicle_filter`` already removes ego per view; this is the
+    belt-and-suspenders pass so temporal-refinement re-synthesis can't leak it into
+    the saved labels. ``neg_only`` keeps confident (cls>0) boxes, removing only the
+    below-PS_TH ego detections (cls<0)."""
+    x0, x1, y0, y1 = ego_rect
+    d = pickle.load(open(final_path, "rb"))
+    removed = 0
+    for e in d.values():
+        g = np.asarray(e["gt_boxes"])
+        if g.shape[0] == 0:
+            continue
+        ego = (g[:, 0] >= x0) & (g[:, 0] <= x1) & (g[:, 1] >= y0) & (g[:, 1] <= y1)
+        if neg_only:
+            ego &= g[:, 7] < 0
+        if not ego.any():
+            continue
+        keep = ~ego
+        removed += int(ego.sum())
+        for k, v in list(e.items()):
+            if isinstance(v, np.ndarray) and v.shape[:1] == ego.shape:
+                e[k] = v[keep]
+    pickle.dump(d, open(final_path, "wb"))
+    print(f"[fuse] stripped {removed} ego boxes from final_ps", flush=True)
+
+
 def run_fusion(cfg: PipelineCfg, ps_config: str) -> str:
     """Run the MS3D chain. Returns the path to final_ps_dict.pkl."""
     save_dir = Path(cfg.fusion["save_dir"])
@@ -65,5 +94,7 @@ def run_fusion(cfg: PipelineCfg, ps_config: str) -> str:
     final = save_dir / "final_ps_dict.pkl"
     if not final.exists():
         raise RuntimeError(f"fusion finished but {final} is missing; see {save_dir/'fusion.log'}")
+    if cfg.data.ego_rect is not None:
+        _strip_ego(str(final), cfg.data.ego_rect, cfg.data.ego_strip_neg_only)
     print(f"[fuse] done -> {final}", flush=True)
     return str(final)

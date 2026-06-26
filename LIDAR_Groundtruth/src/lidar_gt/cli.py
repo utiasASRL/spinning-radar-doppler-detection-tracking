@@ -5,6 +5,7 @@
     python -m lidar_gt.cli detect   --config LIDAR_Groundtruth/configs/ensemble_b.yaml   # stage 2 only
     python -m lidar_gt.cli fuse     --config LIDAR_Groundtruth/configs/ensemble_b.yaml   # stage 3 only (re-tune)
     python -m lidar_gt.cli render   --config LIDAR_Groundtruth/configs/ensemble_b.yaml   # stage 4 only
+    python -m lidar_gt.cli fuse_render --config LIDAR_Groundtruth/configs/ensemble_b.yaml  # stages 3+4 (re-tune loop)
     python -m lidar_gt.cli evaluate --config LIDAR_Groundtruth/configs/ensemble_b.yaml   # score vs GT
 
 The YAML is the experiment; there are no per-run scratch scripts.
@@ -22,6 +23,7 @@ _CMDS = {
     "detect": pipeline.stage_detect,
     "fuse": pipeline.stage_fuse,
     "render": pipeline.stage_render,
+    "fuse_render": lambda c: (pipeline.stage_fuse(c), pipeline.stage_render(c)),
     "evaluate": lambda c: print(json.dumps(pipeline.evaluate(c), indent=2)),
 }
 
