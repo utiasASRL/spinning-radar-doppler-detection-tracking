@@ -53,10 +53,15 @@ def cmd_train(cfg):
         print(f"augment (train only): rotation +/-{aug.rotation_deg:g} deg, "
               f"hflip {aug.p_hflip:g}, vflip {aug.p_vflip:g}")
     model = build_detector(cfg.model, grid)
+
+    def val_ap(trained_model):  # per-epoch validation AP (same IoU thresholds as final report)
+        results = Evaluator(trained_model, val_set, score_thr=cfg.eval.score_thr).evaluate(tuple(cfg.eval.iou_thrs))
+        return {f"AP@{iou_thr}": metrics["AP"] for iou_thr, metrics in results.items()}
+
     Trainer(model, train_set, val_set, lr=cfg.train.lr, epochs=cfg.train.epochs,
             batch_size=cfg.train.batch_size, num_workers=cfg.train.num_workers,
-            amp=cfg.train.amp, ckpt_dir=cfg.train.out_dir).train()
-    print("final metrics:")
+            amp=cfg.train.amp, ckpt_dir=cfg.train.out_dir, val_metrics_fn=val_ap).train()
+    print("final metrics:")  # loss_curve.png is rewritten live each epoch by the trainer
     _report(model, [("val", val_set), ("test", test_set)], cfg)
 
 
