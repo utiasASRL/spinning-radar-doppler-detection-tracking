@@ -27,3 +27,7 @@ train:
 eval:
   score_thr: 0.05
   iou_thrs: [0.3, 0.5, 0.7]
+
+video:
+  fps: 10
+  score_thr: 0.3          # min prediction score drawn (red) in infer mode

@@ -6,6 +6,8 @@ go to the config's out_dir on /raid.
     python -m radar_det.cli train --config configs/resnet50_centernet.yaml
     python -m radar_det.cli eval  --config <cfg> --ckpt <path>
     python -m radar_det.cli viz   --config <cfg> --ckpt <path> --n 8 --out <dir>
+    python -m radar_det.cli video --config <cfg> --mode gt    --frames 0 300 --out out.mp4
+    python -m radar_det.cli video --config <cfg> --mode infer --ckpt <path>  --out out.mp4
 """
 from __future__ import annotations
 import argparse
@@ -23,6 +25,8 @@ from .models.build import build_detector
 from .train.trainer import Trainer
 from .eval.evaluator import Evaluator
 from .viz.bev import render_overlay
+from .viz.video import TwoPanelVideo
+from lidar_gt.data import BoreasData
 
 
 def build_data(cfg):
@@ -89,10 +93,33 @@ def cmd_viz(cfg, ckpt, count, out_dir):
     print(f"wrote ~{count} overlays to {out_dir}")
 
 
+def cmd_video(cfg, mode, ckpt, frames, out):
+    grid, dataset = build_data(cfg)
+    clip, labeler = dataset.clips[0]                       # single-sequence configs
+    lidar = BoreasData(cfg.data.root, cfg.data.sequences[0].seq)
+    model = None
+    if mode == "infer":
+        model = build_detector(cfg.model, grid)
+        model.load_state_dict(torch.load(ckpt, map_location="cpu")["model"])
+        _, _, test_set = temporal_split(dataset, tuple(cfg.data.split))
+        fids = [dataset.samples[i][1] for i in test_set.indices if dataset.samples[i][0] == 0]
+        if frames:
+            fids = fids[frames[0]:frames[1]]
+    else:  # gt: any window of the config sequence that has GT
+        all_fids = clip.frame_ids()
+        lo, hi = frames if frames else (0, len(all_fids))
+        fids = [f for f in all_fids[lo:hi] if labeler.has_gt_for(f)]
+    vcfg = getattr(cfg, "video", None)
+    print(f"video ({mode}): {len(fids)} frames -> {out}")
+    TwoPanelVideo(clip, labeler, grid, lidar, fps=getattr(vcfg, "fps", 10),
+                  score_thr=getattr(vcfg, "score_thr", 0.3), model=model).build(fids, out)
+    print(f"wrote {out}")
+
+
 def main():
     parser = argparse.ArgumentParser(prog="radar_det")
     subparsers = parser.add_subparsers(dest="cmd", required=True)
-    for cmd_name in ("train", "eval", "viz"):
+    for cmd_name in ("train", "eval", "viz", "video"):
         cmd_parser = subparsers.add_parser(cmd_name)
         cmd_parser.add_argument("--config", required=True)
         if cmd_name in ("eval", "viz"):
@@ -100,14 +127,23 @@ def main():
         if cmd_name == "viz":
             cmd_parser.add_argument("--n", type=int, default=8)
             cmd_parser.add_argument("--out", default="_debug/viz")
+        if cmd_name == "video":
+            cmd_parser.add_argument("--mode", choices=["gt", "infer"], required=True)
+            cmd_parser.add_argument("--ckpt")                 # required for --mode infer
+            cmd_parser.add_argument("--frames", type=int, nargs=2, metavar=("START", "END"))
+            cmd_parser.add_argument("--out", required=True)
     args = parser.parse_args()
     cfg = load_config(args.config)
     if args.cmd == "train":
         cmd_train(cfg)
     elif args.cmd == "eval":
         cmd_eval(cfg, args.ckpt)
-    else:
+    elif args.cmd == "viz":
         cmd_viz(cfg, args.ckpt, args.n, args.out)
+    else:
+        if args.mode == "infer" and not args.ckpt:
+            parser.error("--ckpt is required for --mode infer")
+        cmd_video(cfg, args.mode, args.ckpt, args.frames, args.out)
 
 
 if __name__ == "__main__":
