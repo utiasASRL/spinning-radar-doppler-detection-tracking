@@ -17,7 +17,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-from .boxes import Boxes
+from .boxes import Boxes, id_color
 from .data import BoreasData
 from .util.transforms import rot_z
 
@@ -33,7 +33,8 @@ class VideoBuilder:
                  score_thr: float = 0.3, panels: Sequence[str] = ("camera", "bev"),
                  box_color=(0, 255, 0), classes: Sequence[str] = None,
                  front_color=None, show_score: bool = False, rotate_deg: float = 0.0,
-                 show_velocity: bool = False):
+                 show_velocity: bool = False, color_by_id: bool = False,
+                 ego_comp_camera: bool = False):
         self.data, self.fps, self.bev_lim = data, fps, bev_lim
         self.score_thr, self.panels, self.box_color = score_thr, tuple(panels), box_color
         self.classes = tuple(classes) if classes else None   # render only these classes (None=all)
@@ -41,13 +42,17 @@ class VideoBuilder:
         self.front_color, self.show_score = front_color, show_score
         # opt-in: BEV per-box world-velocity arrows (needs Boxes.velocities, e.g. MCTrack labels)
         self.show_velocity = show_velocity
+        # opt-in: color each box by its persistent track_id (needs Boxes.track_ids, e.g. MCTrack)
+        self.color_by_id = color_by_id
+        # opt-in: cancel ego motion over the lidar<->camera sync gap in the camera projection
+        self.ego_comp_camera = ego_comp_camera
         # show the BEV in the vehicle-aligned (rotated) frame; camera stays lidar-frame
         # (calib is lidar-frame) and labels arrive un-rotated, so we re-apply +deg here.
         self.rotate_deg = rotate_deg
 
-    def _draw_proj(self, img, boxes: Boxes, color, front_color=None, show_score=False):
+    def _draw_proj(self, img, boxes: Boxes, color, P, front_color=None, show_score=False):
         W = img.shape[1]
-        for i, uvw in enumerate(boxes.project_to_image(self.data.lidar2img())):
+        for i, uvw in enumerate(boxes.project_to_image(P)):
             d = uvw[:, 2]
             if (d <= 0.1).any():                      # any corner behind/at camera -> skip box
                 continue
@@ -55,25 +60,35 @@ class VideoBuilder:
             if not np.isfinite(uv).all():
                 continue
             uv = np.clip(uv, -2 * W, 2 * W).round().astype(int)
+            c = color                                 # per-id color overrides the fixed box color
+            fc = front_color
+            if self.color_by_id and boxes.track_ids[i] >= 0:
+                cr, cg, cb = id_color(boxes.track_ids[i])
+                c = (int(cb * 255), int(cg * 255), int(cr * 255))   # cv2 is BGR
+                fc = None                             # whole box is the id color, no front overlay
             for a, b in _EDGES:
                 cv2.line(img, (int(uv[a, 0]), int(uv[a, 1])),
-                         (int(uv[b, 0]), int(uv[b, 1])), color, 2, cv2.LINE_AA)
-            if front_color is not None:               # overdraw the front (+x) face
+                         (int(uv[b, 0]), int(uv[b, 1])), c, 2, cv2.LINE_AA)
+            if fc is not None:                        # overdraw the front (+x) face
                 for a, b in _FRONT_EDGES:
                     cv2.line(img, (int(uv[a, 0]), int(uv[a, 1])),
-                             (int(uv[b, 0]), int(uv[b, 1])), front_color, 2, cv2.LINE_AA)
+                             (int(uv[b, 0]), int(uv[b, 1])), fc, 2, cv2.LINE_AA)
             if show_score and i < len(boxes.scores):
                 cv2.putText(img, f"{boxes.scores[i]:.2f}", (int(uv[4, 0]), int(uv[4, 1]) - 4),
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.5, color, 1, cv2.LINE_AA)
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.5, c, 1, cv2.LINE_AA)
 
     def _camera_panel(self, frame_id, boxes, gt_boxes=None) -> np.ndarray:
         img = self.data.camera_image(frame_id).copy()
+        # ego_comp_camera: project via world at the two sensors' own timestamps to
+        # cancel ego motion over the lidar<->camera sync gap; else the static extrinsic.
+        P = (self.data.lidar2img_ego(frame_id) if self.ego_comp_camera
+             else self.data.lidar2img())
         if gt_boxes is not None:
-            self._draw_proj(img, gt_boxes, (0, 255, 0))           # GT green
-            self._draw_proj(img, boxes, (255, 140, 58),           # pred blue (BGR)
+            self._draw_proj(img, gt_boxes, (0, 255, 0), P)        # GT green
+            self._draw_proj(img, boxes, (255, 140, 58), P,        # pred blue (BGR)
                             front_color=self.front_color, show_score=self.show_score)
         else:
-            self._draw_proj(img, boxes, self.box_color,
+            self._draw_proj(img, boxes, self.box_color, P,
                             front_color=self.front_color, show_score=self.show_score)
         return img
 
@@ -110,12 +125,12 @@ class VideoBuilder:
         if gt_boxes is not None:
             gt_boxes.render_bev(ax, color="#00ff00")              # GT green
             boxes.render_bev(ax, color="#3a8cff", label_ids=True,
-                             draw_score=self.show_score)          # pred blue (no yellow front in BEV)
+                             draw_score=self.show_score, color_by_id=self.color_by_id)  # pred blue (no yellow front in BEV)
             ax.text(0.02, 0.985, "GT", color="#00ff00", transform=ax.transAxes, va="top", weight="bold")
             ax.text(0.02, 0.95, "PRED", color="#3a8cff", transform=ax.transAxes, va="top", weight="bold")
         else:
             boxes.render_bev(ax, color="#00ff00", label_ids=True,
-                             draw_score=self.show_score)          # no yellow front in BEV
+                             draw_score=self.show_score, color_by_id=self.color_by_id)  # no yellow front in BEV
         if self.show_velocity:
             self._draw_velocity(ax, boxes, frame_id)
         ax.plot(0, 0, marker="x", color="red", markersize=8, mew=2)

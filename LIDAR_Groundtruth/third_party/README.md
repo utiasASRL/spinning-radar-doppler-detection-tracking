@@ -1,15 +1,18 @@
 # Third-party (vendored) dependencies
 
 These repos are large and gitignored; reproduce them by cloning at the pinned
-commit and applying our patch. Only two are needed for the FT MS3D Ensemble pipeline:
+commit and applying our patch. Three are used by the FT MS3D Ensemble pipeline:
 
 | repo     | role                                                              | env        |
 |----------|-------------------------------------------------------------------|------------|
 | MS3D     | detection (OpenPCDet `pcdet`) + KBF fusion + SimpleTrack + refine | `ms3d`     |
 | pyboreas | Boreas data loading, box geometry/projection, KITTI-style 3D mAP  | `ms3d`     |
+| MCTrack  | offline post-fusion tracker (stage 3b) — track_ids + velocity     | `mctrack`  |
 
 `lidar_gt` itself runs in the `ms3d` conda env (it imports `pyboreas` and shells
-out to MS3D's tools with the same interpreter — `ms3d.python` in the config).
+out to MS3D's tools with the same interpreter — `ms3d.python` in the config). The
+MCTrack stage shells out to a second `mctrack` env (`mctrack.python`); `lidar_gt`
+never imports MCTrack directly.
 
 ## MS3D
 - Upstream: https://github.com/darrenjkt/MS3D — commit `ffed761`.
@@ -41,6 +44,22 @@ out to MS3D's tools with the same interpreter — `ms3d.python` in the config).
   git clone https://github.com/utiasASRL/pyboreas LIDAR_Groundtruth/third_party/pyboreas
   pip install -e LIDAR_Groundtruth/third_party/pyboreas   # into the ms3d env
   ```
+
+## MCTrack
+- Upstream: https://github.com/megvii-research/MCTrack — commit `a648ee2`.
+- Clone into `LIDAR_Groundtruth/third_party/MCTrack`, then apply our patch:
+  ```bash
+  git clone https://github.com/megvii-research/MCTrack LIDAR_Groundtruth/third_party/MCTrack
+  git -C LIDAR_Groundtruth/third_party/MCTrack apply ../../../patches/mctrack.patch
+  ```
+  It runs in its own `mctrack` conda env (see MCTrack's README for deps); `lidar_gt`
+  shells out to it via `mctrack_runner.py` and never imports it. No `pip install -e`
+  — the runner adds `mctrack.root` to `sys.path`.
+- **What the patch contains (and only this):** one `None`-guard in
+  `tracker/trajectory.py::filtering` so a track with a leading interpolation gap at
+  birth is skipped instead of crashing the offline post-processing (see
+  `patches/README.md`). No config/logic changes; the tracking-only MCTrack config we
+  use is `LIDAR_Groundtruth/configs/mctrack/boreas_offline.yaml`, never patched in.
 
 > mmdetection3d and DetZero were used by earlier model variants and are **not**
 > part of the FT MS3D Ensemble; they are kept only on the `model_zoo` branch.

@@ -65,7 +65,7 @@ DATA_PROCESSOR:
 def build_dataset(cfg: PipelineCfg) -> str:
     """Write the MS3D CustomDataset for cfg.data.sequence. Returns the workdir."""
     wd, seq = cfg.dataset.workdir, cfg.dataset.seq_name
-    data = BoreasData(cfg.data.root, cfg.data.sequence)
+    data = BoreasData(cfg.data.root, cfg.data.sequence, deskew=cfg.data.deskew)
     fids = data.frame_ids()
     if cfg.data.frame_range:
         fids = fids[cfg.data.frame_range[0]:cfg.data.frame_range[1]]

@@ -35,6 +35,8 @@ class DataCfg:
                                                   # final_ps stays in this frame, render/eval undo it (downstream radar rotates -deg)
     ego_rect: Optional[List[float]] = None        # [x0,x1,y0,y1] ego footprint IN THE ROTATED detection frame; drop boxes centred here
     ego_strip_neg_only: bool = True               # final_ps ego strip: drop only cls<0 (below-PS_TH) boxes, keep confident ones
+    deskew: bool = True                           # BoreasData.points() remove_motion: true = deskew each sweep to its
+                                                  # midpoint ts; false = keep the raw distorted sweep (no remove_motion)
 
 
 @dataclass
@@ -106,6 +108,8 @@ class RenderCfg:
     front_color: Optional[List[int]] = field(default_factory=lambda: [0, 255, 255])  # yellow (BGR)
     show_score: bool = True
     show_velocity: bool = False                  # BEV world-velocity arrows (needs MCTrack labels)
+    color_by_id: bool = False                    # color each box by its track_id (needs MCTrack labels)
+    ego_comp_camera: bool = False                # cancel ego motion over the lidar<->camera sync gap in the camera projection
 
 
 @dataclass

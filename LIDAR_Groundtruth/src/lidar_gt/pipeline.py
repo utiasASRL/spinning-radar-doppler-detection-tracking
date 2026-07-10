@@ -66,14 +66,16 @@ def stage_mctrack(cfg: PipelineCfg) -> str:
 
 
 def stage_render(cfg: PipelineCfg, fname: str = "final_ps_dict.pkl", out: str = None) -> str:
-    data = BoreasData(cfg.data.root, cfg.data.sequence)
+    data = BoreasData(cfg.data.root, cfg.data.sequence, deskew=cfg.data.deskew)
     fids = _frames(data, cfg)
     labels = load_labels(cfg, fname)
     fc = tuple(cfg.render.front_color) if cfg.render.front_color else None
     vb = VideoBuilder(data, fps=cfg.render.fps, score_thr=cfg.render.score_thr,
                       bev_lim=cfg.render.bev_lim, panels=cfg.render.panels,
                       front_color=fc, show_score=cfg.render.show_score,
-                      rotate_deg=cfg.data.rotate_deg, show_velocity=cfg.render.show_velocity)
+                      rotate_deg=cfg.data.rotate_deg, show_velocity=cfg.render.show_velocity,
+                      color_by_id=cfg.render.color_by_id,
+                      ego_comp_camera=cfg.render.ego_comp_camera)
     out = vb.build(labels, out or cfg.render.out, fids)
     print(f"[render] wrote {out}", flush=True)
     return out

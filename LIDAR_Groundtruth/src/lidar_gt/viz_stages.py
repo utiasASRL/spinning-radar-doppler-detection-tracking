@@ -187,7 +187,7 @@ def main():
           f"final={len(fin_pos)}  [POS_TH={pos_th}]")
     _report_rejected(fin_neg, pos_th)
 
-    data = BoreasData(cfg.data.root, cfg.data.sequence)
+    data = BoreasData(cfg.data.root, cfg.data.sequence, deskew=cfg.data.deskew)
     pts = data.points(fid)
 
     fig, axes = plt.subplots(1, 4, figsize=(32, 8), dpi=110)
