@@ -29,11 +29,37 @@ from .viz.video import TwoPanelVideo
 from lidar_gt.data import BoreasData
 
 
+_DOPPLER_CHANNELS = {None: 1, "vel": 2, "val": 2, "vel_val": 3}
+
+
+def _doppler_mode(cfg):
+    """Doppler channel layout: None (power only), 'vel_val' (power+velocity+validity),
+    'vel' (power+velocity), or 'val' (power+validity). data.doppler_channels selects;
+    default 'vel_val'."""
+    if not getattr(cfg.data, "doppler_vel", False):
+        return None
+    return getattr(cfg.data, "doppler_channels", "vel_val")
+
+
+def _in_channels(cfg):
+    return _DOPPLER_CHANNELS[_doppler_mode(cfg)]
+
+
+def _doppler_csv(cfg, seq_cfg):
+    """Per-seq doppler CSV path (explicit override, else standard Boreas layout), or None."""
+    if not getattr(cfg.data, "doppler_vel", False):
+        return None
+    return getattr(seq_cfg, "doppler_csv", None) or \
+        str(Path(cfg.data.root) / seq_cfg.seq / "media" / "doppler_velocities.csv")
+
+
 def build_data(cfg):
     grid = BevGrid(range_m=cfg.data.bev.range_m, size=cfg.data.bev.size)
     clips = []
     for seq_cfg in cfg.data.sequences:
-        clip = RadarClip(cfg.data.root, seq_cfg.seq, grid)
+        clip = RadarClip(cfg.data.root, seq_cfg.seq, grid,
+                         doppler_csv=_doppler_csv(cfg, seq_cfg), doppler_mode=_doppler_mode(cfg),
+                         doppler_ego_remove=getattr(cfg.data, "doppler_ego_remove", False))
         clips.append((clip, RadarLabeler(seq_cfg.ps_dict, clip, max_dt_us=getattr(cfg.data, "max_dt_us", 60000),
                                          rotate_deg=getattr(seq_cfg, "rotate_deg", 0.0))))
     return grid, RadarDetDataset(clips)
@@ -47,16 +73,17 @@ def _report(model, splits, cfg):
 
 
 def cmd_train(cfg):
+    seed = getattr(cfg.train, "seed", 42)
     grid, dataset = build_data(cfg)
     train_set, val_set, test_set = temporal_split(dataset, tuple(cfg.data.split))
     print(f"dataset: {len(dataset)} frames -> "
           f"train {len(train_set)} / val {len(val_set)} / test {len(test_set)}")
-    aug = build_augment(cfg, grid)
+    aug = build_augment(cfg, grid, seed)
     if aug is not None:
         train_set = AugmentedDataset(train_set, aug)
         print(f"augment (train only): rotation +/-{aug.rotation_deg:g} deg, "
               f"hflip {aug.p_hflip:g}, vflip {aug.p_vflip:g}")
-    model = build_detector(cfg.model, grid)
+    model = build_detector(cfg.model, grid, _in_channels(cfg), seed=seed)
 
     def val_ap(trained_model):  # per-epoch validation AP (same IoU thresholds as final report)
         results = Evaluator(trained_model, val_set, score_thr=cfg.eval.score_thr).evaluate(tuple(cfg.eval.iou_thrs))
@@ -64,15 +91,18 @@ def cmd_train(cfg):
 
     Trainer(model, train_set, val_set, lr=cfg.train.lr, epochs=cfg.train.epochs,
             batch_size=cfg.train.batch_size, num_workers=cfg.train.num_workers,
-            amp=cfg.train.amp, ckpt_dir=cfg.train.out_dir, val_metrics_fn=val_ap).train()
+            amp=cfg.train.amp, ckpt_dir=cfg.train.out_dir, seed=seed, val_metrics_fn=val_ap,
+            grad_clip=getattr(cfg.train, "grad_clip", None)).train()
     print("final metrics:")  # loss_curve.png is rewritten live each epoch by the trainer
     _report(model, [("val", val_set), ("test", test_set)], cfg)
+    _write_video(cfg, dataset, grid, _infer_fids(cfg, dataset),  # pipeline default: test-split infer video
+                 str(Path(cfg.train.out_dir) / "infer_test.mp4"), "infer", model)
 
 
 def cmd_eval(cfg, ckpt):
     grid, dataset = build_data(cfg)
     _, val_set, test_set = temporal_split(dataset, tuple(cfg.data.split))
-    model = build_detector(cfg.model, grid)
+    model = build_detector(cfg.model, grid, _in_channels(cfg))
     model.load_state_dict(torch.load(ckpt, map_location="cpu")["model"])
     _report(model, [("val", val_set), ("test", test_set)], cfg)
 
@@ -80,7 +110,7 @@ def cmd_eval(cfg, ckpt):
 def cmd_viz(cfg, ckpt, count, out_dir):
     grid, dataset = build_data(cfg)
     _, _, test_set = temporal_split(dataset, tuple(cfg.data.split))
-    model = build_detector(cfg.model, grid)
+    model = build_detector(cfg.model, grid, _in_channels(cfg))
     model.load_state_dict(torch.load(ckpt, map_location="cpu")["model"])
     model.eval()
     Path(out_dir).mkdir(parents=True, exist_ok=True)
@@ -93,27 +123,37 @@ def cmd_viz(cfg, ckpt, count, out_dir):
     print(f"wrote ~{count} overlays to {out_dir}")
 
 
-def cmd_video(cfg, mode, ckpt, frames, out):
-    grid, dataset = build_data(cfg)
+def _infer_fids(cfg, dataset, frames=None):
+    """Test-split frame ids of the first clip (optionally windowed by [start, end))."""
+    _, _, test_set = temporal_split(dataset, tuple(cfg.data.split))
+    fids = [dataset.samples[i][1] for i in test_set.indices if dataset.samples[i][0] == 0]
+    return fids[frames[0]:frames[1]] if frames else fids
+
+
+def _write_video(cfg, dataset, grid, fids, out, mode, model=None):
     clip, labeler = dataset.clips[0]                       # single-sequence configs
     lidar = BoreasData(cfg.data.root, cfg.data.sequences[0].seq)
-    model = None
-    if mode == "infer":
-        model = build_detector(cfg.model, grid)
-        model.load_state_dict(torch.load(ckpt, map_location="cpu")["model"])
-        _, _, test_set = temporal_split(dataset, tuple(cfg.data.split))
-        fids = [dataset.samples[i][1] for i in test_set.indices if dataset.samples[i][0] == 0]
-        if frames:
-            fids = fids[frames[0]:frames[1]]
-    else:  # gt: any window of the config sequence that has GT
-        all_fids = clip.frame_ids()
-        lo, hi = frames if frames else (0, len(all_fids))
-        fids = [f for f in all_fids[lo:hi] if labeler.has_gt_for(f)]
     vcfg = getattr(cfg, "video", None)
+    if model is not None:
+        model.eval()
     print(f"video ({mode}): {len(fids)} frames -> {out}")
     TwoPanelVideo(clip, labeler, grid, lidar, fps=getattr(vcfg, "fps", 10),
                   score_thr=getattr(vcfg, "score_thr", 0.3), model=model).build(fids, out)
     print(f"wrote {out}")
+
+
+def cmd_video(cfg, mode, ckpt, frames, out):
+    grid, dataset = build_data(cfg)
+    if mode == "infer":
+        model = build_detector(cfg.model, grid, _in_channels(cfg))
+        model.load_state_dict(torch.load(ckpt, map_location="cpu")["model"])
+        _write_video(cfg, dataset, grid, _infer_fids(cfg, dataset, frames), out, mode, model)
+    else:  # gt: any window of the config sequence that has GT
+        clip, labeler = dataset.clips[0]
+        all_fids = clip.frame_ids()
+        lo, hi = frames if frames else (0, len(all_fids))
+        fids = [f for f in all_fids[lo:hi] if labeler.has_gt_for(f)]
+        _write_video(cfg, dataset, grid, fids, out, mode)
 
 
 def main():

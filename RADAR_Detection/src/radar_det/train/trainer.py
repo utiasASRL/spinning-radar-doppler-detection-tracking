@@ -36,8 +36,10 @@ def save_loss_curve(history, out_path):
 class Trainer:
     def __init__(self, model, train_ds, val_ds=None, *, lr=1e-3, weight_decay=0.0,
                  epochs=20, batch_size=4, num_workers=0, device=None, amp=True,
-                 ckpt_dir=None, log_every=20, val_metrics_fn=None):
+                 ckpt_dir=None, log_every=20, val_metrics_fn=None, seed=42, grad_clip=None):
         self.model = model
+        self.seed = seed
+        self.grad_clip = grad_clip     # optional max grad norm (None = off); AMP-safe unscale first
         self.train_ds, self.val_ds = train_ds, val_ds
         self.epochs, self.batch_size, self.num_workers = epochs, batch_size, num_workers
         self.log_every = log_every
@@ -59,6 +61,8 @@ class Trainer:
                           collate_fn=collate, num_workers=self.num_workers)
 
     def train(self):
+        torch.manual_seed(self.seed)   # reproducible shuffle + per-worker augmentation seeds
+        torch.cuda.manual_seed_all(self.seed)
         loader = self._loader(self.train_ds, shuffle=True)
         for epoch in range(self.epochs):
             self.model.train()
@@ -68,6 +72,9 @@ class Trainer:
                 with torch.cuda.amp.autocast(enabled=self.use_amp):
                     loss = self.model(batch)["loss"]
                 self.scaler.scale(loss).backward()
+                if self.grad_clip is not None:
+                    self.scaler.unscale_(self.optimizer)
+                    torch.nn.utils.clip_grad_norm_(self.model.parameters(), self.grad_clip)
                 self.scaler.step(self.optimizer)
                 self.scaler.update()
                 running_loss += loss.item(); num_batches += 1

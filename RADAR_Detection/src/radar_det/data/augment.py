@@ -59,7 +59,8 @@ class BevAugment:
 
     # ---- deterministic core (tested directly) -------------------------------
     def apply(self, image, boxes, ignore, rotation_deg, hflip, vflip):
-        """Apply a specific transform. image: (H,W) float32 in [0,1]."""
+        """Apply a specific transform. image: (H,W) or (C,H,W) float32. Radial velocity
+        is invariant under rotation/reflection, so doppler channels warp like power."""
         A = self._metric_matrix(rotation_deg, hflip, vflip)
         image = self._warp_image(image, A)
         boxes, ignore = self._transform_boxes(boxes, ignore, A)
@@ -80,9 +81,15 @@ class BevAugment:
         affine = np.zeros((2, 3))
         affine[:, :2] = A_px
         affine[:, 2] = center - A_px @ center                    # rotate/flip about centre
-        H, W = image.shape
-        image = np.ascontiguousarray(image, dtype=np.float32)
-        return cv2.warpAffine(image, affine, (W, H), flags=cv2.INTER_LINEAR, borderValue=0.0)
+        H, W = image.shape[-2:]
+        if image.ndim == 2:                                      # (H,W) power-only
+            return cv2.warpAffine(np.ascontiguousarray(image, dtype=np.float32),
+                                  affine, (W, H), flags=cv2.INTER_LINEAR, borderValue=0.0)
+        hwc = np.ascontiguousarray(np.transpose(image, (1, 2, 0)), dtype=np.float32)  # (C,H,W)->(H,W,C)
+        warped = cv2.warpAffine(hwc, affine, (W, H), flags=cv2.INTER_LINEAR, borderValue=0.0)
+        if warped.ndim == 2:                                     # cv2 drops a singleton channel
+            warped = warped[..., None]
+        return np.transpose(warped, (2, 0, 1))
 
     def _transform_boxes(self, boxes, ignore, A):
         ignore = np.asarray(ignore)
@@ -113,17 +120,19 @@ class AugmentedDataset(Dataset):
 
     def __getitem__(self, i: int) -> dict:
         sample = self.base[i]
-        image, boxes, ignore = self.transform(sample["image"][0].numpy(),
+        image, boxes, ignore = self.transform(sample["image"].numpy(),   # (C,H,W)
                                                sample["boxes"], sample["ignore"])
         out = dict(sample)
-        out["image"] = torch.from_numpy(np.ascontiguousarray(image))[None]
+        out["image"] = torch.from_numpy(np.ascontiguousarray(image))     # (C,H,W)
         out["boxes"] = boxes
         out["ignore"] = ignore
         return out
 
 
-def build_augment(cfg, grid):
+def build_augment(cfg, grid, seed=42):
     """Build a BevAugment from cfg.train.augment, or None if the block is absent."""
+    random.seed(seed)     # reproducible augmentation; DataLoader workers reseed their own
+    np.random.seed(seed)  # `random` from the torch seed, so this covers the num_workers=0 path
     aug = getattr(getattr(cfg, "train", None), "augment", None)
     if aug is None:
         return None

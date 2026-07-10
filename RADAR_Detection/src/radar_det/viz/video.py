@@ -54,12 +54,14 @@ class TwoPanelVideo:
 
     # ---- frame assembly -----------------------------------------------------
     def render_frame(self, radar_frame_id: str) -> np.ndarray:
-        # right: radar BEV + radar-frame GT (+ predictions in infer mode)
-        radar_image = self.clip.bev_image(radar_frame_id)
+        # right: radar BEV + radar-frame GT (+ predictions in infer mode). image() gives
+        # (C,H,W): channel 0 is power (shown); doppler channels, if any, feed the model.
+        stack = self.clip.image(radar_frame_id)
+        radar_image = stack[0]
         gt_r, ignore_r = self.labeler.boxes_for_radar(radar_frame_id)
         pred = None
         if self.model is not None:
-            tensor = torch.from_numpy(radar_image)[None, None]
+            tensor = torch.from_numpy(stack)[None]
             pred = self.model.predict(tensor, score_thr=self.score_thr)[0]
         right = render_overlay(radar_image, self.grid, gt_r, ignore_r, pred)
 

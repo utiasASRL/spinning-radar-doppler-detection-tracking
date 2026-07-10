@@ -40,10 +40,10 @@ class RadarDetDataset(Dataset):
     def __getitem__(self, i: int) -> dict:
         clip_idx, frame_id = self.samples[i]
         clip, labeler = self.clips[clip_idx]
-        image = clip.bev_image(frame_id)                   # (H, W) float32 in [0, 1]
+        image = clip.image(frame_id)                       # (C, H, W) float32; power (+ doppler)
         boxes, ignore = labeler.boxes_for_radar(frame_id)  # radar-frame Boxes, bool[N]
         return {
-            "image": torch.from_numpy(image)[None],        # (1, H, W)
+            "image": torch.from_numpy(image),              # (C, H, W)
             "boxes": boxes,
             "ignore": ignore,
             "frame_id": frame_id,

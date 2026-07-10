@@ -38,7 +38,7 @@ def _boxes_to_frame(boxes: Boxes, T: np.ndarray) -> Boxes:
     new_dir_x = rotation[0, 0] * dir_x + rotation[0, 1] * dir_y
     new_dir_y = rotation[1, 0] * dir_x + rotation[1, 1] * dir_y
     out_boxes[:, 6] = np.arctan2(new_dir_y, new_dir_x)
-    return Boxes(out_boxes, boxes.scores, boxes.labels, boxes.track_ids)
+    return Boxes(out_boxes, boxes.scores, boxes.labels, boxes.track_ids, boxes.velocities)
 
 
 class RadarLabeler:
@@ -65,9 +65,13 @@ class RadarLabeler:
         return int(ts_sorted[nearest]), abs(int(ts_sorted[nearest]) - target)
 
     def _gt_boxes_lidar(self, lidar_ts: int):
-        gt_array = np.asarray(self._ps[str(lidar_ts)]["gt_boxes"], dtype=np.float64).reshape(-1, 9)
-        boxes = Boxes(gt_array[:, :7], scores=gt_array[:, 8], labels=["Vehicle"] * len(gt_array))
-        if self.rotate_deg:                       # rotated final_ps -> lidar frame
+        entry = self._ps[str(lidar_ts)]
+        gt_array = np.asarray(entry["gt_boxes"], dtype=np.float64).reshape(-1, 9)
+        vel = entry.get("global_velocity")        # world-frame [vx, vy] m/s (MCTrack labels), else None
+        vel = None if vel is None else np.asarray(vel, dtype=np.float64).reshape(-1, 2)
+        boxes = Boxes(gt_array[:, :7], scores=gt_array[:, 8],
+                      labels=["Vehicle"] * len(gt_array), velocities=vel)
+        if self.rotate_deg:                       # rotated final_ps -> lidar frame (velocity is world-frame: untouched)
             boxes = boxes.transform(rot_z(-self.rotate_deg))
         ignore = gt_array[:, 7] < 0  # MS3D sign convention
         return boxes, ignore
@@ -97,6 +101,9 @@ class RadarLabeler:
 
         T_radar_lidar = np.linalg.inv(self.clip.pose(radar_frame_id)) @ self._T_world_lidar(lidar_ts)
         boxes = _boxes_to_frame(boxes, T_radar_lidar)
+        if boxes.velocities is not None:          # world-frame velocity -> radar frame (rotation only)
+            R_radar_world = self.clip.pose(radar_frame_id)[:3, :3].T
+            boxes.velocities = boxes.velocities @ R_radar_world[:2, :2].T
 
         range_m = self.clip.grid.range_m
         x, y = boxes.boxes[:, 0], boxes.boxes[:, 1]

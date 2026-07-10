@@ -20,4 +20,4 @@ class Detector(nn.Module, ABC):
 
     @abstractmethod
     def predict(self, images) -> List:
-        """Inference: (B,1,H,W) image tensor -> list of B Boxes (radar frame)."""
+        """Inference: (B,C,H,W) image tensor -> list of B Boxes (radar frame)."""

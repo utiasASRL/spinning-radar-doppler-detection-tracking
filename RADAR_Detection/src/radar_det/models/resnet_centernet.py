@@ -18,6 +18,7 @@ import torchvision
 
 from lidar_gt.boxes import Boxes
 from ..data.bev import BevGrid
+from .doppler_fusion import build_fusion
 from .base import Detector
 
 _RESNETS = {50: torchvision.models.resnet50, 101: torchvision.models.resnet101}
@@ -54,12 +55,18 @@ def _draw_gaussian(heatmap: np.ndarray, cx: int, cy: int, radius: int):
 class _Encoder(nn.Module):
     """ResNet backbone (1-channel stem) + transposed-conv decoder to stride 4."""
 
-    def __init__(self, depth: int = 50, pretrained: bool = True, out_ch: int = 64):
+    def __init__(self, depth: int = 50, pretrained: bool = True, out_ch: int = 64, in_channels: int = 1):
         super().__init__()
         backbone = _RESNETS[depth](pretrained=pretrained)
-        stem_conv = nn.Conv2d(1, 64, kernel_size=7, stride=2, padding=3, bias=False)
-        with torch.no_grad():  # sum pretrained RGB filters -> 1-channel radar stem
-            stem_conv.weight.copy_(backbone.conv1.weight.sum(dim=1, keepdim=True))
+        stem_conv = nn.Conv2d(in_channels, 64, kernel_size=7, stride=2, padding=3, bias=False)
+        if pretrained:
+            with torch.no_grad():  # reuse the pretrained stem for the power channel (channel 0)
+                weight = backbone.conv1.weight                        # (64, 3, 7, 7)
+                if in_channels == weight.shape[1]:
+                    stem_conv.weight.copy_(weight)                    # 3ch: copy the RGB stem directly
+                else:  # 1ch or 2ch: power(ch0) = summed RGB; any extra channel keeps its random init
+                    stem_conv.weight[:, :1].copy_(weight.sum(dim=1, keepdim=True))
+        # from scratch (pretrained False) keeps Conv2d's random (Kaiming) init on every channel
         self.stem = nn.Sequential(stem_conv, backbone.bn1, backbone.relu, backbone.maxpool)  # /4
         self.layer1, self.layer2 = backbone.layer1, backbone.layer2                          # /4, /8
         self.layer3, self.layer4 = backbone.layer3, backbone.layer4                          # /16, /32
@@ -93,23 +100,31 @@ def _head(in_ch: int, out_ch: int, bias_fill: float = None) -> nn.Module:
 
 class ResNetCenterNet(Detector):
     def __init__(self, depth: int = 50, pretrained: bool = True, grid: BevGrid = None,
-                 stride: int = 4, box_z: float = 0.0, box_h: float = 1.7,
-                 score_thr: float = 0.3, max_det: int = 100, size_weight: float = 0.1):
+                 in_channels: int = 1, stride: int = 4, box_z: float = 0.0, box_h: float = 1.7,
+                 score_thr: float = 0.3, max_det: int = 100, size_weight: float = 0.1,
+                 doppler_fusion: str = None, doppler_ch: int = 0):
         super().__init__()
         self.grid = grid or BevGrid()
         self.stride = stride
         self.box_z, self.box_h = box_z, box_h
         self.score_thr, self.max_det, self.size_weight = score_thr, max_det, size_weight
-        self.encoder = _Encoder(depth, pretrained, out_ch=64)
+        self.encoder = _Encoder(depth, pretrained, out_ch=64, in_channels=in_channels)
         feat_ch = self.encoder.out_ch
         self.heatmap_head = _head(feat_ch, 1, bias_fill=-2.19)  # focal-loss prior
         self.offset_head = _head(feat_ch, 2)
         self.size_head = _head(feat_ch, 2)
         self.orient_head = _head(feat_ch, 2)
+        # optional doppler fusion (built last so encoder/head init stays == the power baseline)
+        self.fusion = build_fusion(doppler_fusion, doppler_ch)
 
     # ---- forward maps -------------------------------------------------------
     def _forward_maps(self, images: torch.Tensor) -> dict:
-        feat = self.encoder(images)
+        if self.fusion is not None:                 # power -> pristine encoder; doppler via fusion
+            power, dopp = images[:, :1], images[:, 1:]
+            feat = self.encoder(self.fusion.preprocess(power, dopp))
+            feat = self.fusion.fuse(feat, dopp)
+        else:                                        # legacy: 1-ch power or stem-stacked doppler
+            feat = self.encoder(images)
         return {"heatmap": self.heatmap_head(feat), "offset": self.offset_head(feat),
                 "size": self.size_head(feat), "orient": self.orient_head(feat)}
 
@@ -198,7 +213,8 @@ class ResNetCenterNet(Detector):
         loss_offset = self._reg_l1(maps["offset"], targets["offset"], targets["reg_mask"])
         loss_size = self.size_weight * self._reg_l1(maps["size"], targets["size"], targets["reg_mask"])
         loss_orient = self._reg_l1(maps["orient"], targets["orient"], targets["reg_mask"])
-        return {"loss": loss_heatmap + loss_offset + loss_size + loss_orient,
+        aux = self.fusion.aux_loss() if self.fusion is not None else 0.0   # 0 for A/B/C; VAE-ready
+        return {"loss": loss_heatmap + loss_offset + loss_size + loss_orient + aux,
                 "heatmap": loss_heatmap, "offset": loss_offset,
                 "size": loss_size, "orient": loss_orient}
 
