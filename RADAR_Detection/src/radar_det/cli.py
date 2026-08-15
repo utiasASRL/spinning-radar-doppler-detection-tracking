@@ -64,6 +64,7 @@ def build_data(cfg):
             clip_cls = RadarClip if getattr(cfg.data, "full_clip", False) else PngRadarClip
             clip = clip_cls(cfg.data.root, seq_cfg.seq, grid,
                             remove_offset=getattr(cfg.data, "remove_offset", True),
+                            remove_doppler=getattr(cfg.data, "remove_doppler", False),
                             doppler_csv=_doppler_csv(cfg, seq_cfg), doppler_mode=_doppler_mode(cfg),
                             doppler_neighbors=getattr(cfg.data, "doppler_neighbors", 0))
             clips.append((clip, CsvRadarLabeler(seq_cfg.radar_csv)))
@@ -72,6 +73,7 @@ def build_data(cfg):
                          doppler_csv=_doppler_csv(cfg, seq_cfg), doppler_mode=_doppler_mode(cfg),
                          doppler_ego_remove=getattr(cfg.data, "doppler_ego_remove", False),
                          remove_offset=getattr(cfg.data, "remove_offset", True),
+                         remove_doppler=getattr(cfg.data, "remove_doppler", False),
                          doppler_neighbors=getattr(cfg.data, "doppler_neighbors", 0))
         clips.append((clip, RadarLabeler(seq_cfg.ps_dict, clip, max_dt_us=getattr(cfg.data, "max_dt_us", 60000),
                                          rotate_deg=getattr(seq_cfg, "rotate_deg", 0.0))))

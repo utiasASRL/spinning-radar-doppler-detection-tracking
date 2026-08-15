@@ -17,7 +17,8 @@ from pyboreas.data.calib import Calib
 from pyboreas.data.sensors import Radar as _RadarFrame
 from .bev import BevGrid
 from ..util.doppler import (pair0, pair_velocity_validity, midpoint_azimuths, render_per_azimuth,
-                            remove_ego, filter_validity_runs, VELOCITY_SCALE)
+                            remove_ego, filter_validity_runs, remove_doppler_shift,
+                            sample_sensor_velocity, VELOCITY_SCALE)
 
 _TS_MAX = 9_999_999_999_999_999
 
@@ -25,7 +26,8 @@ _TS_MAX = 9_999_999_999_999_999
 class RadarClip:
     def __init__(self, root: str, seq_id: str, grid: BevGrid, doppler_csv: str = None,
                  doppler_mode: str = "vel_val", doppler_ego_remove: bool = False,
-                 remove_offset: bool = True, doppler_neighbors: int = 0):
+                 remove_offset: bool = True, doppler_neighbors: int = 0,
+                 remove_doppler: bool = False):
         dataset = BoreasDataset(root, split=[[seq_id, 0, _TS_MAX]], verbose=False)
         self.seq = dataset.sequences[0]
         self.grid = grid
@@ -34,6 +36,10 @@ class RadarClip:
         self.T_radar_lidar = np.asarray(self.seq.calib.T_radar_lidar, dtype=np.float64)
         self.remove_offset = remove_offset  # correct the radar intrinsic range offset on the polar scan
         self._radar_offset = self.seq.calib.radar_offset
+        # ego-motion Doppler range correction on the polar scan (per-azimuth GT velocity)
+        self.remove_doppler = remove_doppler
+        self._doppler_beta = float(self.seq.calib.radar_doppler_beta) if remove_doppler else 0.0
+        self._vel_knots = None              # lazy (ts, v_world, R_world_radar) applanix knots
         self.doppler = self._load_doppler(doppler_csv) if doppler_csv else None
         # doppler_mode: "vel_val" -> [power,vel,validity]; "vel"/"val" -> [power,vel|validity]
         self.doppler_mode = doppler_mode
@@ -79,10 +85,28 @@ class RadarClip:
         v_radar = self.pose(str(int(frame_id)))[:2, :2].T @ v_world   # world->radar rotation
         return float(v_radar[0]), float(v_radar[1])
 
+    def _velocity_knots(self):
+        """Lazy applanix GT knots for per-azimuth ego velocity sampling: sorted frame
+        timestamps (micros), world (ENU) velocities (K,3), R_world_radar (K,3,3)."""
+        if self._vel_knots is None:
+            ts = np.array([int(f.timestamp_micro) for f in self._radar], dtype=np.int64)
+            v_world = np.stack([np.asarray(f.velocity, dtype=np.float64).ravel()[:3]
+                                for f in self._radar])
+            rot = np.stack([np.asarray(f.pose, dtype=np.float64)[:3, :3] for f in self._radar])
+            self._vel_knots = (ts, v_world, rot)
+        return self._vel_knots
+
     def _cart_power(self, frame) -> np.ndarray:
         if self.remove_offset:  # constant per-azimuth range shift on the polar scan (calib intrinsic)
             frame.remove_offset(self._radar_offset)
             np.clip(frame.polar, 0.0, 1.0, out=frame.polar)  # cubic warp can overshoot [0,1]; power must stay in range
+        if self.remove_doppler:  # ego-motion Doppler range shift, per-azimuth GT velocity
+            if frame.chirp_type is None:
+                raise RuntimeError("remove_doppler needs Boreas-RT scans (chirp_type)")
+            vel = sample_sensor_velocity(frame.timestamps, *self._velocity_knots())
+            frame.polar = remove_doppler_shift(frame.polar, frame.azimuths, frame.chirp_type,
+                                               frame.resolution, self._doppler_beta, vel)
+            np.clip(frame.polar, 0.0, 1.0, out=frame.polar)
         cartesian = frame.polar_to_cart(self.grid.resolution, self.grid.size, in_place=False)
         cartesian = np.asarray(cartesian, dtype=np.float32)
         peak = float(cartesian.max())
@@ -169,7 +193,10 @@ class PngRadarClip(RadarClip):
 
     def __init__(self, root: str, seq_id: str, grid: BevGrid, remove_offset: bool = True,
                  doppler_csv: str = None, doppler_mode: str = "vel_val",
-                 doppler_neighbors: int = 0):
+                 doppler_neighbors: int = 0, remove_doppler: bool = False):
+        if remove_doppler:  # needs applanix GT velocities/poses, which png-only stagings lack
+            raise ValueError("remove_doppler needs GT ego velocities (applanix); PngRadarClip "
+                             "has none — use data.full_clip: true where applanix is on disk")
         pngs = sorted((Path(root) / seq_id / "radar").glob("*.png"))
         if not pngs:
             raise FileNotFoundError(f"no radar pngs under {Path(root) / seq_id / 'radar'}")
@@ -184,4 +211,7 @@ class PngRadarClip(RadarClip):
         self.doppler_mode = doppler_mode
         self.doppler_ego_remove = False
         self.doppler_neighbors = int(doppler_neighbors)
+        self.remove_doppler = False
+        self._doppler_beta = 0.0
+        self._vel_knots = None
         self._ego = None

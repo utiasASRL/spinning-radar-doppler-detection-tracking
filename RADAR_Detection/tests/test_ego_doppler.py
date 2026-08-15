@@ -1,0 +1,83 @@
+"""Ego-motion Doppler removal gate: per-azimuth remove_doppler_shift must reduce to
+pyboreas Radar.remove_doppler for a constant velocity, shift rows the documented
+direction (real range = measured - shift), and sample_sensor_velocity must lerp the
+applanix knots (velocity per component, rotation through the relative rotation vector)."""
+import numpy as np
+import pytest
+
+from radar_det.data.bev import BevGrid
+from radar_det.data.radar import PngRadarClip
+from radar_det.util.doppler import remove_doppler_shift, sample_sensor_velocity
+
+BETA, RES = 0.049, 0.0596
+
+
+def _fake_scan(num_az=400, num_bins=300, seed=0):
+    rng = np.random.default_rng(seed)
+    polar = rng.random((num_az, num_bins), dtype=np.float32)
+    azimuths = (np.arange(num_az, dtype=np.float32) / num_az * 2 * np.pi).reshape(-1, 1)
+    chirp_type = (np.arange(num_az) % 2 == 0).reshape(-1, 1)   # bool, as load_radar returns
+    return polar, azimuths, chirp_type
+
+
+def test_matches_pyboreas_for_constant_velocity():
+    from pyboreas.data.sensors import Radar
+    polar, azimuths, chirp_type = _fake_scan()
+    radar = Radar("seq/radar/1000000.png")
+    radar.polar, radar.azimuths, radar.chirp_type, radar.resolution = (
+        polar.copy(), azimuths, chirp_type, RES)
+    velocity_6 = np.array([15.0, 3.0, 0.2, 0.0, 0.0, 0.0]).reshape(6, 1)
+    ref = radar.remove_doppler(BETA, velocity=velocity_6, in_place=False)
+
+    out = remove_doppler_shift(polar, azimuths, chirp_type, RES, BETA, np.array([15.0, 3.0]))
+    assert out.shape == polar.shape and out.dtype == polar.dtype
+    assert np.allclose(out, ref, atol=1e-4)
+    # a constant (M,2) per-azimuth velocity is the same correction
+    per_az = np.tile([15.0, 3.0], (polar.shape[0], 1))
+    assert np.array_equal(remove_doppler_shift(polar, azimuths, chirp_type, RES, BETA, per_az), out)
+
+
+def test_shift_direction_and_shape():
+    # up-chirp rows looking along +x with vx < 0: u = -vx > 0, shift = +3 bins, and the
+    # correction SUBTRACTS the shift (real = measured - shift): spike moves to lower range.
+    shift_bins = 3
+    vx = -shift_bins * RES / BETA
+    polar = np.zeros((4, 100), dtype=np.float32)
+    polar[:, 50] = 1.0
+    azimuths = np.zeros((4, 1))
+    chirp_type = np.ones((4, 1), dtype=bool)
+    out = remove_doppler_shift(polar, azimuths, chirp_type, RES, BETA, np.array([vx, 0.0]))
+    assert int(np.argmax(out[0])) == 50 - shift_bins
+    # down-chirp rows shift the opposite way
+    out_down = remove_doppler_shift(polar, azimuths, np.zeros((4, 1), dtype=bool), RES, BETA,
+                                    np.array([vx, 0.0]))
+    assert int(np.argmax(out_down[0])) == 50 + shift_bins
+
+
+def _rotz(deg):
+    c, s = np.cos(np.radians(deg)), np.sin(np.radians(deg))
+    return np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]])
+
+
+def test_sample_sensor_velocity_lerps_and_clamps():
+    knot_ts = np.array([0, 250_000, 500_000])
+    v_world = np.array([[10.0, 0, 0], [12.0, 0, 0], [14.0, 0, 0]])
+    identity = np.stack([np.eye(3)] * 3)
+    out = sample_sensor_velocity([0, 125_000, 900_000], knot_ts, v_world, identity)
+    assert np.allclose(out, [[10, 0], [11, 0], [14, 0]])   # lerp; clamp past the last knot
+
+
+def test_sample_sensor_velocity_rotates_into_sensor_frame():
+    knot_ts = np.array([0, 250_000])
+    v_world = np.array([[10.0, 0, 0], [10.0, 0, 0]])
+    rot = np.stack([np.eye(3), _rotz(90)])
+    out = sample_sensor_velocity([0, 125_000, 250_000], knot_ts, v_world, rot)
+    root_half = np.sqrt(0.5)
+    assert np.allclose(out[0], [10, 0], atol=1e-9)
+    assert np.allclose(out[1], [10 * root_half, -10 * root_half], atol=1e-9)  # rotz(45)^T v
+    assert np.allclose(out[2], [0, -10], atol=1e-9)                           # rotz(90)^T v
+
+
+def test_png_clip_rejects_remove_doppler():
+    with pytest.raises(ValueError, match="applanix"):
+        PngRadarClip("/nonexistent", "seq", BevGrid(range_m=75.2, size=64), remove_doppler=True)
