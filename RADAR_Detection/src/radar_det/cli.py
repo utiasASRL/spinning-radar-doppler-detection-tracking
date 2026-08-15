@@ -54,6 +54,15 @@ def _doppler_csv(cfg, seq_cfg):
         str(Path(cfg.data.root) / seq_cfg.seq / "media" / "doppler_velocities.csv")
 
 
+def _velocity_csv(cfg, seq_cfg):
+    """Ego-velocity sidecar for pose-free remove_doppler (explicit override, else the
+    staged layout {root}/velocity/{seq}.csv), or None when the flag is off."""
+    if not getattr(cfg.data, "remove_doppler", False):
+        return None
+    return getattr(seq_cfg, "velocity_csv", None) or \
+        str(Path(cfg.data.root) / "velocity" / f"{seq_cfg.seq}.csv")
+
+
 def build_data(cfg):
     grid = BevGrid(range_m=cfg.data.bev.range_m, size=cfg.data.bev.size)
     clips = []
@@ -62,11 +71,12 @@ def build_data(cfg):
             # data.full_clip: use the pose-ful RadarClip anyway (video rendering needs radar
             # poses + lidar sync; only works where applanix/calib are on disk, i.e. locally)
             clip_cls = RadarClip if getattr(cfg.data, "full_clip", False) else PngRadarClip
+            kwargs = {} if clip_cls is RadarClip else {"velocity_csv": _velocity_csv(cfg, seq_cfg)}
             clip = clip_cls(cfg.data.root, seq_cfg.seq, grid,
                             remove_offset=getattr(cfg.data, "remove_offset", True),
                             remove_doppler=getattr(cfg.data, "remove_doppler", False),
                             doppler_csv=_doppler_csv(cfg, seq_cfg), doppler_mode=_doppler_mode(cfg),
-                            doppler_neighbors=getattr(cfg.data, "doppler_neighbors", 0))
+                            doppler_neighbors=getattr(cfg.data, "doppler_neighbors", 0), **kwargs)
             clips.append((clip, CsvRadarLabeler(seq_cfg.radar_csv)))
             continue
         clip = RadarClip(cfg.data.root, seq_cfg.seq, grid,

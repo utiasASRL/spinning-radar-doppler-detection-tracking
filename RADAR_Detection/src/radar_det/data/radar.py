@@ -22,6 +22,25 @@ from ..util.doppler import (pair0, pair_velocity_validity, midpoint_azimuths, re
 
 _TS_MAX = 9_999_999_999_999_999
 
+# ego-velocity sidecar CSV (cluster/export_velocity.py): one row per radar frame,
+# the applanix knots RadarClip._velocity_knots reads locally — world (ENU) velocity
+# and R_world_radar (row-major), so pose-free stagings can run remove_doppler.
+VELOCITY_CSV_HEADER = ["frame", "vx", "vy", "vz",
+                       "r00", "r01", "r02", "r10", "r11", "r12", "r20", "r21", "r22"]
+
+
+def _load_velocity_knots(csv_path: str):
+    """velocity sidecar CSV -> (ts (K,), v_world (K,3), R_world_radar (K,3,3)), ts-sorted."""
+    with open(csv_path) as fh:
+        header = fh.readline().strip().split(",")
+        if header != VELOCITY_CSV_HEADER:
+            raise ValueError(f"{csv_path}: unexpected header {header}")
+        rows = np.loadtxt(fh, delimiter=",", dtype=np.float64, ndmin=2)
+    order = np.argsort(rows[:, 0])
+    rows = rows[order]
+    ts = rows[:, 0].astype(np.int64)
+    return ts, rows[:, 1:4], rows[:, 4:13].reshape(-1, 3, 3)
+
 
 class RadarClip:
     def __init__(self, root: str, seq_id: str, grid: BevGrid, doppler_csv: str = None,
@@ -189,29 +208,33 @@ class PngRadarClip(RadarClip):
     only (no applanix, no pyboreas Sequence). For training against pre-projected
     radar-frame label CSVs (transfer stage), where nothing needs poses; `pose()`,
     `ego_velocity()` and hence doppler_ego_remove are unavailable — plain doppler
-    channels (velocity/validity from the CSV) work."""
+    channels (velocity/validity from the CSV) work. `remove_doppler` works when a
+    `velocity_csv` sidecar is given: the per-frame ego-velocity knots a full
+    RadarClip would read from applanix (cluster/export_velocity.py writes them)."""
 
     def __init__(self, root: str, seq_id: str, grid: BevGrid, remove_offset: bool = True,
                  doppler_csv: str = None, doppler_mode: str = "vel_val",
-                 doppler_neighbors: int = 0, remove_doppler: bool = False):
-        if remove_doppler:  # needs applanix GT velocities/poses, which png-only stagings lack
-            raise ValueError("remove_doppler needs GT ego velocities (applanix); PngRadarClip "
-                             "has none — use data.full_clip: true where applanix is on disk")
+                 doppler_neighbors: int = 0, remove_doppler: bool = False,
+                 velocity_csv: str = None):
+        if remove_doppler and not velocity_csv:
+            raise ValueError("remove_doppler on PngRadarClip needs a velocity_csv sidecar "
+                             "(cluster/export_velocity.py) — png-only stagings have no applanix")
         pngs = sorted((Path(root) / seq_id / "radar").glob("*.png"))
         if not pngs:
             raise FileNotFoundError(f"no radar pngs under {Path(root) / seq_id / 'radar'}")
+        calib = Calib(str(Path(root) / seq_id / "calib"))
         self.seq = None
         self.grid = grid
         self._radar = [_RadarFrame(str(p)) for p in pngs]
         self._by_id = {str(int(frame.timestamp_micro)): frame for frame in self._radar}
         self.T_radar_lidar = None
         self.remove_offset = remove_offset
-        self._radar_offset = Calib(str(Path(root) / seq_id / "calib")).radar_offset
+        self._radar_offset = calib.radar_offset
         self.doppler = self._load_doppler(doppler_csv) if doppler_csv else None
         self.doppler_mode = doppler_mode
         self.doppler_ego_remove = False
         self.doppler_neighbors = int(doppler_neighbors)
-        self.remove_doppler = False
-        self._doppler_beta = 0.0
-        self._vel_knots = None
+        self.remove_doppler = remove_doppler
+        self._doppler_beta = float(calib.radar_doppler_beta) if remove_doppler else 0.0
+        self._vel_knots = _load_velocity_knots(velocity_csv) if remove_doppler else None
         self._ego = None

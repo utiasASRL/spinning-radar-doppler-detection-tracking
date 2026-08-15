@@ -78,6 +78,25 @@ def test_sample_sensor_velocity_rotates_into_sensor_frame():
     assert np.allclose(out[2], [0, -10], atol=1e-9)                           # rotz(90)^T v
 
 
-def test_png_clip_rejects_remove_doppler():
-    with pytest.raises(ValueError, match="applanix"):
+def test_png_clip_rejects_remove_doppler_without_sidecar():
+    with pytest.raises(ValueError, match="velocity_csv"):
         PngRadarClip("/nonexistent", "seq", BevGrid(range_m=75.2, size=64), remove_doppler=True)
+
+
+def test_velocity_sidecar_roundtrip(tmp_path):
+    from radar_det.data.radar import VELOCITY_CSV_HEADER, _load_velocity_knots
+    rng = np.random.default_rng(1)
+    ts = np.array([2_000_000, 1_000_000, 3_000_000], dtype=np.int64)  # unsorted on purpose
+    v_world = rng.normal(size=(3, 3))
+    rot = rng.normal(size=(3, 3, 3))
+    path = tmp_path / "seq.csv"
+    with open(path, "w") as fh:
+        fh.write(",".join(VELOCITY_CSV_HEADER) + "\n")
+        for i in range(3):
+            row = [str(ts[i])] + [repr(float(x)) for x in np.concatenate([v_world[i], rot[i].ravel()])]
+            fh.write(",".join(row) + "\n")
+    out_ts, out_v, out_rot = _load_velocity_knots(str(path))
+    order = np.argsort(ts)
+    assert np.array_equal(out_ts, ts[order])
+    assert np.array_equal(out_v, v_world[order])       # repr round-trip is lossless
+    assert np.array_equal(out_rot, rot[order])
