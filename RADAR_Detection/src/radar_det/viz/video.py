@@ -35,6 +35,16 @@ class TwoPanelVideo:
         self.fps, self.score_thr = fps, float(score_thr)
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
         self.model = model.to(self.device).eval() if model is not None else None
+        # lidar sync from the clip's own pyboreas sequence (labeler-agnostic: the CSV
+        # labeler carries no lidar timestamps/poses). Needs a full RadarClip (data.full_clip).
+        frames = clip.seq.lidar_frames
+        self._lidar_ts = np.array(sorted(int(f.timestamp_micro) for f in frames), dtype=np.int64)
+        self._lidar_pose = {int(f.timestamp_micro): np.asarray(f.pose, dtype=np.float64) for f in frames}
+
+    def _nearest_lidar_ts(self, radar_ts: int) -> int:
+        insert = int(np.searchsorted(self._lidar_ts, radar_ts))
+        candidates = [i for i in (insert - 1, insert) if 0 <= i < len(self._lidar_ts)]
+        return int(self._lidar_ts[min(candidates, key=lambda i: abs(int(self._lidar_ts[i]) - radar_ts))])
 
     # ---- per-panel BEV images ----------------------------------------------
     def _lidar_bev(self, radar_frame_id: str, lidar_ts: int) -> np.ndarray:
@@ -43,7 +53,7 @@ class TwoPanelVideo:
         map is a reflection (z-flip), so a pure rotation here would mirror the scene --
         the full transform keeps the lidar panel aligned with the radar panel and GT."""
         pts = self.lidar.points(str(lidar_ts))[:, :3]
-        T_radar_lidar = np.linalg.inv(self.clip.pose(radar_frame_id)) @ self.labeler._T_world_lidar(lidar_ts)
+        T_radar_lidar = np.linalg.inv(self.clip.pose(radar_frame_id)) @ self._lidar_pose[lidar_ts]
         pts = transform_points(T_radar_lidar, pts)[:, :2]
         col, row = self.grid.metric_to_pixel(pts[:, 0], pts[:, 1])
         image = np.zeros((self.grid.size, self.grid.size), np.float32)
@@ -63,10 +73,10 @@ class TwoPanelVideo:
         if self.model is not None:
             tensor = torch.from_numpy(stack)[None]
             pred = self.model.predict(tensor, score_thr=self.score_thr)[0]
-        right = render_overlay(radar_image, self.grid, gt_r, ignore_r, pred)
+        right = render_overlay(radar_image, self.grid, gt_r, ignore_r, pred, normalize=False)
 
         # left: matched lidar cloud mapped into the radar frame + the same GT (no preds)
-        lidar_ts, _ = self.labeler._nearest(self.labeler._gt_ts, int(radar_frame_id))
+        lidar_ts = self._nearest_lidar_ts(int(radar_frame_id))
         left = render_overlay(self._lidar_bev(radar_frame_id, lidar_ts), self.grid, gt_r, ignore_r)
         self._title(left, "LIDAR BEV (in radar frame)", f"{(~ignore_r).sum()} GT")
         right_note = f"{(~ignore_r).sum()} GT" + (f" | {len(pred)} pred" if pred is not None else "")

@@ -10,27 +10,35 @@ from __future__ import annotations
 from typing import List
 import numpy as np
 
+from pathlib import Path
+
 from pyboreas import BoreasDataset
+from pyboreas.data.calib import Calib
+from pyboreas.data.sensors import Radar as _RadarFrame
 from .bev import BevGrid
-from ..util.doppler import (pair0, pair_velocity_validity, doppler_bev, midpoint_azimuths,
-                            remove_ego, VELOCITY_SCALE)
+from ..util.doppler import (pair0, pair_velocity_validity, midpoint_azimuths, render_per_azimuth,
+                            remove_ego, filter_validity_runs, VELOCITY_SCALE)
 
 _TS_MAX = 9_999_999_999_999_999
 
 
 class RadarClip:
     def __init__(self, root: str, seq_id: str, grid: BevGrid, doppler_csv: str = None,
-                 doppler_mode: str = "vel_val", doppler_ego_remove: bool = False):
+                 doppler_mode: str = "vel_val", doppler_ego_remove: bool = False,
+                 remove_offset: bool = True, doppler_neighbors: int = 0):
         dataset = BoreasDataset(root, split=[[seq_id, 0, _TS_MAX]], verbose=False)
         self.seq = dataset.sequences[0]
         self.grid = grid
         self._radar = self.seq.radar_frames
         self._by_id = {str(int(frame.timestamp_micro)): frame for frame in self._radar}
         self.T_radar_lidar = np.asarray(self.seq.calib.T_radar_lidar, dtype=np.float64)
+        self.remove_offset = remove_offset  # correct the radar intrinsic range offset on the polar scan
+        self._radar_offset = self.seq.calib.radar_offset
         self.doppler = self._load_doppler(doppler_csv) if doppler_csv else None
         # doppler_mode: "vel_val" -> [power,vel,validity]; "vel"/"val" -> [power,vel|validity]
         self.doppler_mode = doppler_mode
         self.doppler_ego_remove = doppler_ego_remove  # subtract GT-pose ego from the velocity channel
+        self.doppler_neighbors = int(doppler_neighbors)  # contiguous-NaN validity filter X (0 = raw)
         self._ego = None                              # lazy (ts, pos, idx) cache for ego_velocity
 
     # ---- frames -------------------------------------------------------------
@@ -72,6 +80,9 @@ class RadarClip:
         return float(v_radar[0]), float(v_radar[1])
 
     def _cart_power(self, frame) -> np.ndarray:
+        if self.remove_offset:  # constant per-azimuth range shift on the polar scan (calib intrinsic)
+            frame.remove_offset(self._radar_offset)
+            np.clip(frame.polar, 0.0, 1.0, out=frame.polar)  # cubic warp can overshoot [0,1]; power must stay in range
         cartesian = frame.polar_to_cart(self.grid.resolution, self.grid.size, in_place=False)
         cartesian = np.asarray(cartesian, dtype=np.float32)
         peak = float(cartesian.max())
@@ -100,16 +111,26 @@ class RadarClip:
             frame.polar = None
             return power[None]
         pairs = self.doppler.get(str(frame_id))
+        need_vel = self.doppler_mode != "val"   # each BEV warp is costly; render only used channels
+        need_val = self.doppler_mode != "vel"
+        velocity = validity = None
         if pairs is None:  # radar frame with no doppler rows -> both channels invalid
             velocity, validity = np.zeros_like(power), np.zeros_like(power)
         else:
             vel_vec, val_vec = pairs
+            if self.doppler_neighbors:   # keep only invalid runs long enough to be movers
+                val_vec = filter_validity_runs(val_vec, self.doppler_neighbors)
             if self.doppler_ego_remove:  # subtract the GT-pose ego projection per azimuth
                 mid = midpoint_azimuths(frame.azimuths)
                 vel_vec = remove_ego(mid, vel_vec, val_vec, *self.ego_velocity(frame_id))
-            velocity, validity = doppler_bev(frame.azimuths, frame.resolution, vel_vec, val_vec,
-                                             self.grid.resolution, self.grid.size)
-            velocity = np.clip(velocity / VELOCITY_SCALE, -1.0, 1.0)
+            mid_az = midpoint_azimuths(frame.azimuths)
+            if need_vel:
+                velocity = render_per_azimuth(mid_az, vel_vec, frame.resolution,
+                                              self.grid.resolution, self.grid.size)
+                velocity = np.clip(velocity / VELOCITY_SCALE, -1.0, 1.0)
+            if need_val:
+                validity = render_per_azimuth(mid_az, val_vec, frame.resolution,
+                                              self.grid.resolution, self.grid.size)
         frame.polar = None
         if self.doppler_mode == "vel":
             return np.stack([power, velocity.astype(np.float32)])
@@ -137,3 +158,30 @@ class RadarClip:
     def pose(self, frame_id: str) -> np.ndarray:
         """4x4 T_world_radar for this frame."""
         return np.asarray(self._frame(frame_id).pose, dtype=np.float64)
+
+
+class PngRadarClip(RadarClip):
+    """Poses-free RadarClip over `{root}/{seq}/radar/*.png` + `{root}/{seq}/calib/`
+    only (no applanix, no pyboreas Sequence). For training against pre-projected
+    radar-frame label CSVs (transfer stage), where nothing needs poses; `pose()`,
+    `ego_velocity()` and hence doppler_ego_remove are unavailable — plain doppler
+    channels (velocity/validity from the CSV) work."""
+
+    def __init__(self, root: str, seq_id: str, grid: BevGrid, remove_offset: bool = True,
+                 doppler_csv: str = None, doppler_mode: str = "vel_val",
+                 doppler_neighbors: int = 0):
+        pngs = sorted((Path(root) / seq_id / "radar").glob("*.png"))
+        if not pngs:
+            raise FileNotFoundError(f"no radar pngs under {Path(root) / seq_id / 'radar'}")
+        self.seq = None
+        self.grid = grid
+        self._radar = [_RadarFrame(str(p)) for p in pngs]
+        self._by_id = {str(int(frame.timestamp_micro)): frame for frame in self._radar}
+        self.T_radar_lidar = None
+        self.remove_offset = remove_offset
+        self._radar_offset = Calib(str(Path(root) / seq_id / "calib")).radar_offset
+        self.doppler = self._load_doppler(doppler_csv) if doppler_csv else None
+        self.doppler_mode = doppler_mode
+        self.doppler_ego_remove = False
+        self.doppler_neighbors = int(doppler_neighbors)
+        self._ego = None

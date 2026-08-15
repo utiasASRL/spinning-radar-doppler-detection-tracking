@@ -113,3 +113,54 @@ class RadarLabeler:
         x, y = boxes.boxes[:, 0], boxes.boxes[:, 1]
         keep = (np.abs(x) <= range_m) & (np.abs(y) <= range_m)
         return boxes[keep], ignore[keep]
+
+
+# ---- transfer-stage radar-frame label CSVs ----------------------------------
+# `<seq>_radar.csv` is written by lidar_gt.transfer (ct_track trajectories sampled
+# at each box's own radar sweep time): one row per box, `frame` = radar png
+# timestamp, boxes in the RADAR frame with yaw in the boreas sign convention
+# (negated CCW heading) — negated back here into the standard CCW heading `Boxes`
+# stores. All boxes are confident ct_track output (no cls column -> nothing is
+# ignored). A labelled frame with NO boxes has no rows: labelled coverage is the
+# CSV's [min, max] frame span (in-span absence = genuinely empty, a true negative);
+# scans outside the lidar clip span were never labelled and stay excluded.
+TRANSFER_CSV_HEADER = ["frame", "track_id", "x", "y", "z", "l", "w", "h", "yaw",
+                       "score", "vx", "vy"]
+
+
+class CsvRadarLabeler:
+    """RadarLabeler-compatible reader for the transfer stage's `<seq>_radar.csv`.
+    Needs no poses/calib: sync and the lidar->radar mapping were baked in by
+    `lidar_gt.cli transfer`."""
+
+    def __init__(self, csv_path: str):
+        with open(csv_path) as fh:
+            header = fh.readline().strip().split(",")
+            if header != TRANSFER_CSV_HEADER:
+                raise ValueError(f"{csv_path}: unexpected header {header}")
+            rows: dict = {}
+            for line in fh:
+                tok = line.strip().split(",")
+                rows.setdefault(tok[0], []).append(tok)
+        self._frames: dict = {}
+        for frame_id, frame_rows in rows.items():
+            arr = np.array([[float(v) for v in r[2:9]] for r in frame_rows], dtype=np.float64)
+            arr[:, 6] = -arr[:, 6]     # boreas sign convention -> standard CCW heading
+            self._frames[frame_id] = Boxes(
+                arr,
+                scores=[float(r[9]) for r in frame_rows],
+                labels=["Vehicle"] * len(frame_rows),
+                track_ids=[int(r[1]) for r in frame_rows],
+                velocities=[[float(r[10]), float(r[11])] for r in frame_rows])
+        span = sorted(int(fid) for fid in self._frames)
+        self._lo, self._hi = (span[0], span[-1]) if span else (1, 0)
+
+    def has_gt_for(self, radar_frame_id: str) -> bool:
+        return (str(radar_frame_id) in self._frames
+                or self._lo <= int(radar_frame_id) <= self._hi)
+
+    def boxes_for_radar(self, radar_frame_id: str):
+        boxes = self._frames.get(str(radar_frame_id))
+        if boxes is None:   # in-span labelled-empty (or out-of-span, filtered upstream)
+            return Boxes.empty(), np.zeros(0, dtype=bool)
+        return boxes, np.zeros(len(boxes), dtype=bool)
