@@ -87,6 +87,42 @@ def pair_velocity_validity(
     return velocity, validity
 
 
+def circular_run_lengths(flagged: np.ndarray) -> np.ndarray:
+    """(n,) int: for each True entry, the length of its maximal contiguous True run,
+    treating the array as circular; False entries get 0. (Ported verbatim from the
+    validity study, _debug/scripts/doppler_neighbor_filter.py.)"""
+    f = np.asarray(flagged, dtype=bool)
+    n = f.size
+    lengths = np.zeros(n, int)
+    if not f.any():
+        return lengths
+    if f.all():
+        lengths[:] = n
+        return lengths
+    s = int(np.argmin(f))                    # rotate so index 0 is False -> no run spans the seam
+    g = np.roll(f, -s)
+    d = np.diff(np.concatenate(([0], g.astype(np.int8), [0])))
+    rotated = np.zeros(n, int)
+    for st, en in zip(np.flatnonzero(d == 1), np.flatnonzero(d == -1)):
+        rotated[st:en] = en - st
+    return np.roll(rotated, s)
+
+
+def filter_validity_runs(validity: np.ndarray, min_neighbors: int) -> np.ndarray:
+    """Contiguous-NaN (local-validity) filter, the study's X: an invalid azimuth stays
+    invalid only if it has >= min_neighbors contiguous invalid neighbours — i.e. its
+    maximal circular invalid run has length >= min_neighbors+1. Shorter runs (isolated
+    RANSAC dropouts, not movers) are reset to valid. min_neighbors=0 is the identity."""
+    if min_neighbors <= 0:
+        return validity
+    val = np.asarray(validity, dtype=np.float32)
+    flagged = val < 0.5
+    revert = flagged & (circular_run_lengths(flagged) < min_neighbors + 1)
+    out = val.copy()
+    out[revert] = 1.0
+    return out
+
+
 def remove_ego(mid_azimuths: np.ndarray, velocity: np.ndarray, validity: np.ndarray,
                ego_vx: float, ego_vy: float) -> np.ndarray:
     """Subtract the ego-induced static range-rate from each VALID per-azimuth velocity.
