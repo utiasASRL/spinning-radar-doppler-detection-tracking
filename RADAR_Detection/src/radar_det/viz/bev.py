@@ -8,9 +8,12 @@ import numpy as np
 import cv2
 
 
-def stretch(image: np.ndarray, pct: float = 99.0) -> np.ndarray:
-    """float BEV image in [0,1] -> 3-channel uint8 with a percentile contrast stretch."""
-    normalized = np.clip(image / (np.percentile(image, pct) + 1e-6), 0, 1)
+def stretch(image: np.ndarray, pct: float = 99.0, normalize: bool = True) -> np.ndarray:
+    """float BEV image -> 3-channel uint8. normalize=True: per-frame percentile
+    contrast stretch (needed by the lidar point-COUNT panel, values >1). normalize=False:
+    raw [0,1]->[0,255], faithful to the model's power input with no per-frame rescaling."""
+    divisor = (np.percentile(image, pct) + 1e-6) if normalize else 1.0
+    normalized = np.clip(image / divisor, 0, 1)
     return cv2.cvtColor((normalized * 255).astype(np.uint8), cv2.COLOR_GRAY2BGR)
 
 
@@ -65,10 +68,12 @@ def draw_velocities(canvas, boxes, grid, color=(160, 90, 255), label_color=(192,
     return canvas
 
 
-def render_overlay(image, grid, gt=None, ignore=None, pred=None) -> np.ndarray:
+def render_overlay(image, grid, gt=None, ignore=None, pred=None, normalize=True) -> np.ndarray:
     """Render a BEV with optional GT (green=pos, yellow=ignore) and pred (red). GT
-    boxes carrying per-box velocities (MCTrack labels) also get pink velocity arrows."""
-    canvas = stretch(image)
+    boxes carrying per-box velocities (MCTrack labels) also get pink velocity arrows.
+    normalize=False renders the image raw ([0,1]->[0,255], the faithful model-input
+    mapping); used for the radar power panel. Lidar point-count panels keep normalize=True."""
+    canvas = stretch(image, normalize=normalize)
     if gt is not None and len(gt):
         if ignore is not None:
             draw_boxes(canvas, gt[ignore], grid, (0, 200, 255))   # ignore -> yellow
