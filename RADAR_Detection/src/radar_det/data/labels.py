@@ -69,8 +69,12 @@ class RadarLabeler:
         gt_array = np.asarray(entry["gt_boxes"], dtype=np.float64).reshape(-1, 9)
         vel = entry.get("global_velocity")        # world-frame [vx, vy] m/s (MCTrack labels), else None
         vel = None if vel is None else np.asarray(vel, dtype=np.float64).reshape(-1, 2)
+        # MCTrack track ids: needed to associate the same object across frames, which is how the
+        # multi-frame flow supervision (RaFD) is built. Absent for non-MCTrack labels -> Boxes fills -1.
+        tid = entry.get("track_ids")
+        tid = None if tid is None else np.asarray(tid, dtype=np.int64).reshape(-1)
         boxes = Boxes(gt_array[:, :7], scores=gt_array[:, 8],
-                      labels=["Vehicle"] * len(gt_array), velocities=vel)
+                      labels=["Vehicle"] * len(gt_array), track_ids=tid, velocities=vel)
         if self.rotate_deg:                       # rotated final_ps -> lidar frame (velocity is world-frame: untouched)
             boxes = boxes.transform(rot_z(-self.rotate_deg))
         ignore = gt_array[:, 7] < 0  # MS3D sign convention
