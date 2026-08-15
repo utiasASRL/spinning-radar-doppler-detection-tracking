@@ -25,6 +25,22 @@ def temporal_split(dataset: "RadarDetDataset", fractions=(0.7, 0.15, 0.15)):
             Subset(dataset, range(val_end, num_samples)))
 
 
+def route_split(dataset: "RadarDetDataset", clip_seqs: List[str], val_seqs, test_seqs):
+    """Whole-route train/val/test split: every sample of a clip goes to one split by its
+    sequence id (val_seqs/test_seqs; the rest train). `clip_seqs` is the sequence id per
+    clip, in dataset clip order. Time order within each split is preserved."""
+    val_ids, test_ids = set(val_seqs), set(test_seqs)
+    unknown = (val_ids | test_ids) - set(clip_seqs)
+    if unknown:
+        raise ValueError(f"route_split: unknown sequence(s) {sorted(unknown)}")
+    groups = {"train": [], "val": [], "test": []}
+    for i, (clip_idx, _) in enumerate(dataset.samples):
+        seq = clip_seqs[clip_idx]
+        groups["val" if seq in val_ids else "test" if seq in test_ids else "train"].append(i)
+    return (Subset(dataset, groups["train"]), Subset(dataset, groups["val"]),
+            Subset(dataset, groups["test"]))
+
+
 class RadarDetDataset(Dataset):
     """Samples are single BEV frames by default. With `n_frames > 1` a sample is a stack of
     `n_frames` consecutive frames spaced `tau` apart, ending at the labelled frame (so index -1

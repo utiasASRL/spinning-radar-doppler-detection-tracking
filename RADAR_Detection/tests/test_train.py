@@ -40,3 +40,45 @@ def test_trainer_runs_and_checkpoints(tmp_path):
     model2 = ResNetCenterNet(grid=grid, pretrained=False)
     Trainer(model2, _Fake(1, 64), device="cpu", amp=False).load(tmp_path / "last.pt")
     assert torch.allclose(next(model.parameters()).detach(), next(model2.parameters()).detach())
+
+
+def _ddp_worker(rank, world, ckpt_dir):
+    import os
+    import torch.distributed as dist
+    os.environ.update(RANK=str(rank), WORLD_SIZE=str(world), LOCAL_RANK=str(rank),
+                      MASTER_ADDR="127.0.0.1", MASTER_PORT="29517")
+    grid = BevGrid(range_m=75.2, size=64)
+    model = ResNetCenterNet(grid=grid, pretrained=False)
+    hist = Trainer(model, _Fake(8, 64), _Fake(2, 64), epochs=1, batch_size=2,
+                   device="cpu", amp=False, ckpt_dir=ckpt_dir, log_every=0).train()
+    assert len(hist["train"]) == 1 and np.isfinite(hist["train"][0])
+    dist.destroy_process_group()
+
+
+def test_trainer_ddp_gloo(tmp_path):
+    torch.multiprocessing.spawn(_ddp_worker, args=(2, str(tmp_path)), nprocs=2, join=True)
+    ckpt = torch.load(tmp_path / "last.pt", map_location="cpu")  # rank 0 wrote raw module keys
+    assert len(ckpt["history"]["train"]) == 1
+    assert not any(k.startswith("module.") for k in ckpt["model"])
+
+
+def test_trainer_spawn_workers():
+    grid = BevGrid(range_m=75.2, size=64)
+    model = ResNetCenterNet(grid=grid, pretrained=False)
+    hist = Trainer(model, _Fake(4, 64), epochs=1, batch_size=2, num_workers=2,
+                   device="cpu", amp=False, log_every=0, loader_spawn=True).train()
+    assert len(hist["train"]) == 1 and np.isfinite(hist["train"][0])
+
+
+def test_trainer_resume_continues(tmp_path):
+    grid = BevGrid(range_m=75.2, size=64)
+    model = ResNetCenterNet(grid=grid, pretrained=False)
+    Trainer(model, _Fake(4, 64), _Fake(2, 64), epochs=1, batch_size=2,
+            device="cpu", amp=False, ckpt_dir=tmp_path, log_every=0).train()
+
+    # fresh Trainer with a larger epoch budget picks up at epoch 1 from last.pt
+    model2 = ResNetCenterNet(grid=grid, pretrained=False)
+    t2 = Trainer(model2, _Fake(4, 64), _Fake(2, 64), epochs=2, batch_size=2,
+                 device="cpu", amp=False, ckpt_dir=tmp_path, log_every=0)
+    hist = t2.train(resume_from=tmp_path / "last.pt")
+    assert len(hist["train"]) == 2 and all(np.isfinite(v) for v in hist["train"])

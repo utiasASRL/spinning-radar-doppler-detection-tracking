@@ -69,17 +69,23 @@ def bev_ap(frames: List[Frame], iou_thr: float = 0.5) -> dict:
 
 class Evaluator:
     def __init__(self, model, dataset, *, score_thr: float = 0.05, batch_size: int = 4,
-                 device: str = None):
+                 device: str = None, num_workers: int = 0, loader_spawn: bool = False):
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
         self.model = model.to(self.device)  # otherwise predict() runs the CNN on CPU
         self.dataset = dataset
         self.score_thr = score_thr
         self.batch_size = batch_size
+        self.num_workers = num_workers      # frame decode dominates wall time at 0 workers
+        self.loader_spawn = loader_spawn    # spawn for fork-unsafe cv2 builds (cluster module)
 
     @torch.no_grad()
     def _frames(self) -> List[Frame]:
         self.model.eval()
-        loader = DataLoader(self.dataset, batch_size=self.batch_size, collate_fn=collate)
+        kwargs = {}
+        if self.num_workers > 0 and self.loader_spawn:
+            kwargs = dict(multiprocessing_context="spawn")
+        loader = DataLoader(self.dataset, batch_size=self.batch_size, collate_fn=collate,
+                            num_workers=self.num_workers, **kwargs)
         frames = []
         for batch in loader:
             preds = self.model.predict(batch["image"], score_thr=self.score_thr)
