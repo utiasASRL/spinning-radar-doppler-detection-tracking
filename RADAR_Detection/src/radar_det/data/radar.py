@@ -18,7 +18,8 @@ from pyboreas.data.sensors import Radar as _RadarFrame
 from .bev import BevGrid
 from ..util.doppler import (pair0, pair_velocity_validity, midpoint_azimuths, render_per_azimuth,
                             remove_ego, filter_validity_runs, remove_doppler_shift,
-                            sample_sensor_velocity, VELOCITY_SCALE)
+                            sample_sensor_velocity, fit_ego_velocity, interp_ego_knots,
+                            VELOCITY_SCALE)
 
 _TS_MAX = 9_999_999_999_999_999
 
@@ -27,6 +28,17 @@ _TS_MAX = 9_999_999_999_999_999
 # and R_world_radar (row-major), so pose-free stagings can run remove_doppler.
 VELOCITY_CSV_HEADER = ["frame", "vx", "vy", "vz",
                        "r00", "r01", "r02", "r10", "r11", "r12", "r20", "r21", "r22"]
+
+
+def _load_ego_rows(csv_path: str) -> dict:
+    """doppler_velocities.csv -> {frame_id: (azimuths (K,), velocities (K,))} raw rows,
+    the input of the per-scan ego fit (`fit_ego_velocity`). NaN velocities dropped."""
+    import pandas as pd
+    df = pd.read_csv(csv_path, usecols=["frame_timestamp", "dopp_azimuth", "dopp_velocity"])
+    df = df.dropna(subset=["dopp_velocity"])
+    return {str(int(ts)): (g["dopp_azimuth"].to_numpy(np.float64),
+                           g["dopp_velocity"].to_numpy(np.float64))
+            for ts, g in df.groupby("frame_timestamp")}
 
 
 def _load_velocity_knots(csv_path: str):
@@ -46,7 +58,10 @@ class RadarClip:
     def __init__(self, root: str, seq_id: str, grid: BevGrid, doppler_csv: str = None,
                  doppler_mode: str = "vel_val", doppler_ego_remove: bool = False,
                  remove_offset: bool = True, doppler_neighbors: int = 0,
-                 remove_doppler: bool = False):
+                 remove_doppler: bool = False, remove_doppler_velocity: str = "gt"):
+        if remove_doppler and remove_doppler_velocity not in ("gt", "doppler"):
+            raise ValueError(f"remove_doppler_velocity must be 'gt' or 'doppler', "
+                             f"got {remove_doppler_velocity!r}")
         dataset = BoreasDataset(root, split=[[seq_id, 0, _TS_MAX]], verbose=False)
         self.seq = dataset.sequences[0]
         self.grid = grid
@@ -55,10 +70,17 @@ class RadarClip:
         self.T_radar_lidar = np.asarray(self.seq.calib.T_radar_lidar, dtype=np.float64)
         self.remove_offset = remove_offset  # correct the radar intrinsic range offset on the polar scan
         self._radar_offset = self.seq.calib.radar_offset
-        # ego-motion Doppler range correction on the polar scan (per-azimuth GT velocity)
+        # ego-motion Doppler range correction on the polar scan. Velocity source:
+        # "gt" = applanix knots; "doppler" = per-scan fits of the scan's own doppler
+        # measurements (fit_ego_velocity; GT-grade: median err 0.14 m/s), no applanix.
         self.remove_doppler = remove_doppler
+        self.remove_doppler_velocity = remove_doppler_velocity
         self._doppler_beta = float(self.seq.calib.radar_doppler_beta) if remove_doppler else 0.0
         self._vel_knots = None              # lazy (ts, v_world, R_world_radar) applanix knots
+        self._ego_rows = (_load_ego_rows(str(Path(root) / seq_id / "media" / "doppler_velocities.csv"))
+                          if remove_doppler and remove_doppler_velocity == "doppler" else None)
+        self._est_cache = {}                # frame_id -> per-scan ego fit (2,) or None
+        self._fid_pos = None                # lazy frame_id -> index into self._radar
         self.doppler = self._load_doppler(doppler_csv) if doppler_csv else None
         # doppler_mode: "vel_val" -> [power,vel,validity]; "vel"/"val" -> [power,vel|validity]
         self.doppler_mode = doppler_mode
@@ -115,14 +137,42 @@ class RadarClip:
             self._vel_knots = (ts, v_world, rot)
         return self._vel_knots
 
+    def _est_knot(self, frame_id: str):
+        """Per-scan doppler-fit ego velocity (2,) — cached; None when the scan has too
+        few doppler measurements to fit (< 10 rows)."""
+        if frame_id not in self._est_cache:
+            rows = self._ego_rows.get(str(frame_id))
+            self._est_cache[frame_id] = (fit_ego_velocity(*rows)
+                                         if rows is not None and len(rows[0]) >= 10 else None)
+        return self._est_cache[frame_id]
+
+    def _est_velocity(self, frame) -> np.ndarray:
+        """(M, 2) per-azimuth ego velocity from the neighbouring scans' doppler fits,
+        lerped at each azimuth timestamp — the GT knot interpolation, sans applanix.
+        Zero (no correction) in the rare case no neighbouring scan has a fit."""
+        if self._fid_pos is None:
+            self._fid_pos = {str(int(f.timestamp_micro)): i for i, f in enumerate(self._radar)}
+        i = self._fid_pos[str(int(frame.timestamp_micro))]
+        knots = [(int(f.timestamp_micro), self._est_knot(str(int(f.timestamp_micro))))
+                 for f in self._radar[max(0, i - 1): i + 2]]
+        knots = [(t, v) for t, v in knots if v is not None]
+        times = np.asarray(frame.timestamps, dtype=np.int64).ravel()
+        if not knots:
+            return np.zeros((len(times), 2))
+        return interp_ego_knots(times, np.array([t for t, _ in knots], dtype=np.float64),
+                                np.stack([v for _, v in knots]))
+
     def _cart_power(self, frame) -> np.ndarray:
         if self.remove_offset:  # constant per-azimuth range shift on the polar scan (calib intrinsic)
             frame.remove_offset(self._radar_offset)
             np.clip(frame.polar, 0.0, 1.0, out=frame.polar)  # cubic warp can overshoot [0,1]; power must stay in range
-        if self.remove_doppler:  # ego-motion Doppler range shift, per-azimuth GT velocity
+        if self.remove_doppler:  # ego-motion Doppler range shift, per-azimuth velocity
             if frame.chirp_type is None:
                 raise RuntimeError("remove_doppler needs Boreas-RT scans (chirp_type)")
-            vel = sample_sensor_velocity(frame.timestamps, *self._velocity_knots())
+            if self.remove_doppler_velocity == "doppler":  # scan-fit knots, no applanix
+                vel = self._est_velocity(frame)
+            else:
+                vel = sample_sensor_velocity(frame.timestamps, *self._velocity_knots())
             frame.polar = remove_doppler_shift(frame.polar, frame.azimuths, frame.chirp_type,
                                                frame.resolution, self._doppler_beta, vel)
             np.clip(frame.polar, 0.0, 1.0, out=frame.polar)
@@ -215,10 +265,14 @@ class PngRadarClip(RadarClip):
     def __init__(self, root: str, seq_id: str, grid: BevGrid, remove_offset: bool = True,
                  doppler_csv: str = None, doppler_mode: str = "vel_val",
                  doppler_neighbors: int = 0, remove_doppler: bool = False,
-                 velocity_csv: str = None):
-        if remove_doppler and not velocity_csv:
-            raise ValueError("remove_doppler on PngRadarClip needs a velocity_csv sidecar "
-                             "(cluster/export_velocity.py) — png-only stagings have no applanix")
+                 velocity_csv: str = None, remove_doppler_velocity: str = "gt"):
+        if remove_doppler and remove_doppler_velocity not in ("gt", "doppler"):
+            raise ValueError(f"remove_doppler_velocity must be 'gt' or 'doppler', "
+                             f"got {remove_doppler_velocity!r}")
+        if remove_doppler and remove_doppler_velocity == "gt" and not velocity_csv:
+            raise ValueError("remove_doppler with velocity 'gt' on PngRadarClip needs a "
+                             "velocity_csv sidecar (cluster/export_velocity.py) — png-only "
+                             "stagings have no applanix; or use remove_doppler_velocity: doppler")
         pngs = sorted((Path(root) / seq_id / "radar").glob("*.png"))
         if not pngs:
             raise FileNotFoundError(f"no radar pngs under {Path(root) / seq_id / 'radar'}")
@@ -235,6 +289,12 @@ class PngRadarClip(RadarClip):
         self.doppler_ego_remove = False
         self.doppler_neighbors = int(doppler_neighbors)
         self.remove_doppler = remove_doppler
+        self.remove_doppler_velocity = remove_doppler_velocity
         self._doppler_beta = float(calib.radar_doppler_beta) if remove_doppler else 0.0
-        self._vel_knots = _load_velocity_knots(velocity_csv) if remove_doppler else None
+        self._vel_knots = (_load_velocity_knots(velocity_csv)
+                           if remove_doppler and remove_doppler_velocity == "gt" else None)
+        self._ego_rows = (_load_ego_rows(str(Path(root) / seq_id / "media" / "doppler_velocities.csv"))
+                          if remove_doppler and remove_doppler_velocity == "doppler" else None)
+        self._est_cache = {}
+        self._fid_pos = None
         self._ego = None

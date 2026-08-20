@@ -155,6 +155,38 @@ def remove_ego(mid_azimuths: np.ndarray, velocity: np.ndarray, validity: np.ndar
 # along range with edge replication — so projected GT boxes are unaffected.
 
 
+def fit_ego_velocity(azimuths: np.ndarray, velocities: np.ndarray) -> np.ndarray:
+    """One scan's per-pair doppler measurements -> sensor-frame ego velocity (2,).
+
+    The spinning-radar-doppler ego model (doppler_extract.register_scan: IRLS Cauchy
+    fit of v(az) = vx*cos + vy*sin + the hardware bias calibration), applied to the
+    doppler CSV's (dopp_azimuth, dopp_velocity) rows — RANSAC inliers, so no re-RANSAC.
+    Validated against applanix over all 144k zfull frames: median |err| 0.137 m/s
+    (0.05 BEV px of range shift), and the fit IS v_se_in_s — the same convention the
+    GT sidecar yields and `remove_doppler_shift` expects (no sign flip)."""
+    from .doppler_extract import DopplerScan, register_scan
+    az = np.asarray(azimuths, dtype=np.float64).ravel()
+    vel = np.asarray(velocities, dtype=np.float64).ravel()
+    good = np.isfinite(vel)
+    scan = DopplerScan(vel[good], np.zeros(int(good.sum()), np.int64), az[good],
+                       np.zeros(int(good.sum()), int))
+    return register_scan(scan, model="ego")
+
+
+def interp_ego_knots(times_us: np.ndarray, knot_ts_us: np.ndarray,
+                     knot_v: np.ndarray) -> np.ndarray:
+    """(M, 2) ego velocity at the query times: per-component lerp between per-scan
+    knots, clamped outside. The estimated path's analogue of `sample_sensor_velocity`;
+    lerping sensor-frame components ignores the inter-scan attitude change (~0.2% of
+    speed in a hard 30 deg/s turn — below the estimator's 0.14 m/s noise floor)."""
+    t = np.asarray(times_us, dtype=np.float64).ravel()
+    kt = np.asarray(knot_ts_us, dtype=np.float64).ravel()
+    kv = np.asarray(knot_v, dtype=np.float64).reshape(-1, 2)
+    if len(kt) == 1:
+        return np.repeat(kv, len(t), axis=0)
+    return np.stack([np.interp(t, kt, kv[:, c]) for c in range(2)], axis=1)
+
+
 def sample_sensor_velocity(times_us: np.ndarray, knot_ts_us: np.ndarray,
                            knot_v_world: np.ndarray, knot_R_world_sensor: np.ndarray) -> np.ndarray:
     """GT ego velocity in the SENSOR frame at each query time -> (M, 2) [vx, vy].

@@ -55,9 +55,12 @@ def _doppler_csv(cfg, seq_cfg):
 
 
 def _velocity_csv(cfg, seq_cfg):
-    """Ego-velocity sidecar for pose-free remove_doppler (explicit override, else the
-    staged layout {root}/velocity/{seq}.csv), or None when the flag is off."""
+    """GT ego-velocity sidecar for pose-free remove_doppler (explicit override, else the
+    staged layout {root}/velocity/{seq}.csv). None when the flag is off or the velocity
+    comes from the scan's own doppler fit (remove_doppler_velocity: doppler)."""
     if not getattr(cfg.data, "remove_doppler", False):
+        return None
+    if getattr(cfg.data, "remove_doppler_velocity", "gt") != "gt":
         return None
     return getattr(seq_cfg, "velocity_csv", None) or \
         str(Path(cfg.data.root) / "velocity" / f"{seq_cfg.seq}.csv")
@@ -75,6 +78,7 @@ def build_data(cfg):
             clip = clip_cls(cfg.data.root, seq_cfg.seq, grid,
                             remove_offset=getattr(cfg.data, "remove_offset", True),
                             remove_doppler=getattr(cfg.data, "remove_doppler", False),
+                            remove_doppler_velocity=getattr(cfg.data, "remove_doppler_velocity", "gt"),
                             doppler_csv=_doppler_csv(cfg, seq_cfg), doppler_mode=_doppler_mode(cfg),
                             doppler_neighbors=getattr(cfg.data, "doppler_neighbors", 0), **kwargs)
             clips.append((clip, CsvRadarLabeler(seq_cfg.radar_csv)))
@@ -84,6 +88,7 @@ def build_data(cfg):
                          doppler_ego_remove=getattr(cfg.data, "doppler_ego_remove", False),
                          remove_offset=getattr(cfg.data, "remove_offset", True),
                          remove_doppler=getattr(cfg.data, "remove_doppler", False),
+                         remove_doppler_velocity=getattr(cfg.data, "remove_doppler_velocity", "gt"),
                          doppler_neighbors=getattr(cfg.data, "doppler_neighbors", 0))
         clips.append((clip, RadarLabeler(seq_cfg.ps_dict, clip, max_dt_us=getattr(cfg.data, "max_dt_us", 60000),
                                          rotate_deg=getattr(seq_cfg, "rotate_deg", 0.0))))
@@ -267,6 +272,13 @@ def cmd_video(cfg, mode, ckpt, frames, out):
 def main():
     parser = argparse.ArgumentParser(prog="radar_det")
     subparsers = parser.add_subparsers(dest="cmd", required=True)
+    dc = subparsers.add_parser("doppler_csv",
+                               help="radar PNG dir -> per-azimuth doppler_velocities.csv "
+                                    "(Python port of spinning-radar-doppler)")
+    dc.add_argument("--radar-dir", required=True, help="directory of Boreas-RT radar PNGs")
+    dc.add_argument("--out", required=True, help="output CSV path")
+    dc.add_argument("--no-ransac", action="store_true",
+                    help="write all measured pairs instead of RANSAC ego-model inliers")
     tv = subparsers.add_parser("transfer_video",
                                help="transfer radar csv -> lidar|radar side-by-side mp4")
     tv.add_argument("--root", required=True, help="Boreas root containing the sequence")
@@ -298,6 +310,11 @@ def main():
             cmd_parser.add_argument("--frames", type=int, nargs=2, metavar=("START", "END"))
             cmd_parser.add_argument("--out", required=True)
     args = parser.parse_args()
+    if args.cmd == "doppler_csv":
+        from .util.doppler_extract import write_doppler_csv
+        rows = write_doppler_csv(args.radar_dir, args.out, use_ransac=not args.no_ransac)
+        print(f"wrote {rows} rows to {args.out}")
+        return
     if args.cmd == "transfer_video":
         from .viz.transfer_video import run_transfer_video
         run_transfer_video(args.root, args.seq, args.csv, args.src_csv, args.out,

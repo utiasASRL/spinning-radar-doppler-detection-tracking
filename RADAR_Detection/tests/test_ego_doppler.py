@@ -83,6 +83,38 @@ def test_png_clip_rejects_remove_doppler_without_sidecar():
         PngRadarClip("/nonexistent", "seq", BevGrid(range_m=75.2, size=64), remove_doppler=True)
 
 
+def test_rejects_unknown_velocity_source():
+    with pytest.raises(ValueError, match="remove_doppler_velocity"):
+        PngRadarClip("/nonexistent", "seq", BevGrid(range_m=75.2, size=64),
+                     remove_doppler=True, remove_doppler_velocity="applanix")
+
+
+def test_fit_ego_velocity_recovers_sinusoid():
+    from radar_det.util.doppler import fit_ego_velocity
+    from radar_det.util.doppler_extract import DEFAULT_CFG as CFG
+    rng = np.random.default_rng(3)
+    az = rng.uniform(0, 2 * np.pi, 380)
+    vx, vy = 22.0, 1.5
+    vel = vx * np.cos(az) + vy * np.sin(az) + rng.normal(0, 0.3, az.size)
+    vel[:40] += 8.0                        # mover-like outliers; Cauchy IRLS must shrug them off
+    vel[rng.integers(0, az.size, 5)] = np.nan   # NaN rows are dropped
+    out = fit_ego_velocity(az, vel)
+    # register_scan applies the hardware bias calibration on top of the raw fit
+    expect = np.array([vx + vx * CFG.x_bias_slope + CFG.x_bias_intercept,
+                       vy + vy * CFG.y_bias_slope + CFG.y_bias_intercept])
+    assert np.allclose(out, expect, atol=0.15)
+
+
+def test_interp_ego_knots():
+    from radar_det.util.doppler import interp_ego_knots
+    kt = np.array([0, 250_000])
+    kv = np.array([[10.0, 0.0], [12.0, 2.0]])
+    out = interp_ego_knots([0, 125_000, 250_000, 400_000], kt, kv)
+    assert np.allclose(out, [[10, 0], [11, 1], [12, 2], [12, 2]])   # lerp; clamp past ends
+    single = interp_ego_knots([0, 99], np.array([50]), np.array([[3.0, 4.0]]))
+    assert np.allclose(single, [[3, 4], [3, 4]])
+
+
 def test_velocity_sidecar_roundtrip(tmp_path):
     from radar_det.data.radar import VELOCITY_CSV_HEADER, _load_velocity_knots
     rng = np.random.default_rng(1)
