@@ -45,9 +45,13 @@ class Trainer:
     def __init__(self, model, train_ds, val_ds=None, *, lr=1e-3, weight_decay=0.0,
                  epochs=20, batch_size=4, num_workers=0, device=None, amp=True,
                  ckpt_dir=None, log_every=20, val_metrics_fn=None, seed=42, grad_clip=None,
-                 log_fn=None, loader_spawn=False):
+                 log_fn=None, loader_spawn=False, stop_after=None):
         self.model = model
         self.seed = seed
+        # stop_after: run only the first N epochs while the LR schedule still spans
+        # `epochs` — for seed-variance replicas of a settled checkpoint, where capping
+        # `epochs` itself would change the cosine trajectory and break comparability.
+        self.stop_after = int(stop_after) if stop_after else None
         self.grad_clip = grad_clip     # optional max grad norm (None = off); AMP-safe unscale first
         self.log_fn = log_fn           # optional dict sink (e.g. wandb.log); never load-bearing
         self.loader_spawn = loader_spawn  # spawn (not fork) workers: fork segfaults with some
@@ -116,7 +120,8 @@ class Trainer:
             self._best_val = min(past_val) if past_val else None
             print(f"resumed {resume_from} -> starting at epoch {start_epoch}/{self.epochs}")
         loader = self._loader(self.train_ds, shuffle=True)
-        for epoch in range(start_epoch, self.epochs):
+        last_epoch = min(self.epochs, self.stop_after) if self.stop_after else self.epochs
+        for epoch in range(start_epoch, last_epoch):
             if isinstance(getattr(loader, "sampler", None), DistributedSampler):
                 loader.sampler.set_epoch(epoch)          # fresh shard shuffle each epoch
             self.model.train()

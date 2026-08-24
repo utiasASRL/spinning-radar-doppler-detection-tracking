@@ -96,7 +96,8 @@ def build_data(cfg):
     # frame count is a property of the model, so it is read from cfg.model (default 1 = legacy).
     n_frames = int(getattr(cfg.model, "n_frames", 1))
     tau = int(getattr(cfg.model, "tau", 1))
-    return grid, RadarDetDataset(clips, n_frames=n_frames, tau=tau)
+    per_frame = bool(getattr(cfg.model, "per_frame_boxes", cfg.model.name == "sira"))
+    return grid, RadarDetDataset(clips, n_frames=n_frames, tau=tau, per_frame_boxes=per_frame)
 
 
 def _split(cfg, dataset):
@@ -196,6 +197,7 @@ def cmd_train(cfg, resume=False):
             amp=cfg.train.amp, ckpt_dir=cfg.train.out_dir, seed=seed, val_metrics_fn=val_ap,
             grad_clip=getattr(cfg.train, "grad_clip", None),
             loader_spawn=getattr(cfg.train, "loader_spawn", False),
+            stop_after=getattr(cfg.train, "stop_after", None),
             log_fn=wandb_run.log if wandb_run else None).train(resume_from=resume_from)
     if wandb_run:
         wandb_run.finish()
@@ -293,6 +295,8 @@ def main():
                     metavar=("EVEN", "DENSE", "FAST"))
     tv.add_argument("--segment-frames", type=int, default=40)
     tv.add_argument("--dpi", type=int, default=150)
+    tv.add_argument("--full", action="store_true",
+                    help="render the whole route (empty frames too); ignores --segments")
     for cmd_name in ("train", "eval", "viz", "video"):
         cmd_parser = subparsers.add_parser(cmd_name)
         cmd_parser.add_argument("--config", required=True)
@@ -321,7 +325,7 @@ def main():
                            range_m=args.range_m, size=args.size, fps=args.fps,
                            n_even=args.segments[0], n_dense=args.segments[1],
                            n_fast=args.segments[2], seg_len=args.segment_frames,
-                           dpi=args.dpi)
+                           dpi=args.dpi, full=args.full)
         return
     cfg = load_config(args.config)
     if args.cmd == "train":

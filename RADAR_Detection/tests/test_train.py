@@ -70,6 +70,20 @@ def test_trainer_spawn_workers():
     assert len(hist["train"]) == 1 and np.isfinite(hist["train"][0])
 
 
+def test_trainer_stop_after_preserves_schedule(tmp_path):
+    grid = BevGrid(range_m=75.2, size=64)
+    model = ResNetCenterNet(grid=grid, pretrained=False)
+    trainer = Trainer(model, _Fake(4, 64), epochs=10, batch_size=2, device="cpu",
+                      amp=False, ckpt_dir=tmp_path, log_every=0, stop_after=2)
+    hist = trainer.train()
+    assert len(hist["train"]) == 2                       # ran only 2 epochs...
+    # ...but the cosine schedule still spans 10: LR after 2 steps of a 10-epoch cosine
+    import math
+    expect = 1e-3 * (1 + math.cos(math.pi * 2 / 10)) / 2
+    assert abs(trainer.scheduler.get_last_lr()[0] - expect) < 1e-9
+    assert (tmp_path / "epoch_01.pt").exists()           # settled-epoch checkpoint saved
+
+
 def test_trainer_resume_continues(tmp_path):
     grid = BevGrid(range_m=75.2, size=64)
     model = ResNetCenterNet(grid=grid, pretrained=False)
