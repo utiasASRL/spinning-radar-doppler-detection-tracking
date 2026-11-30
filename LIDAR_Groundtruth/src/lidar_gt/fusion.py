@@ -14,6 +14,7 @@ fusion/tracking/temporal parameters live in the experiment YAML's ``fusion:``
 block (MS3D key names, verbatim) — this is the main parameter-tuning surface.
 """
 from __future__ import annotations
+import os
 import pickle
 import subprocess
 from pathlib import Path
@@ -83,7 +84,13 @@ def run_fusion(cfg: PipelineCfg, ps_config: str) -> str:
     log = open(save_dir / "fusion.log", "w")
     for args, hard in _STAGES:
         print(f"[fuse] {' '.join(args)}", flush=True)
-        rc = subprocess.run([cfg.ms3d.python, *args, "--ps_cfg", ps_config],
+        # Cap BLAS/OpenMP threads per stage. Unpinned, each MS3D stage spawns ~140
+        # threads sized to the whole box; with several routes fusing concurrently that
+        # is hundreds of threads on 40 cores and the machine burns ~59% of its CPU in
+        # kernel spin-wait while only ~16 cores do real work. Same fix as detect.py.
+        env = dict(os.environ, OMP_NUM_THREADS="10", MKL_NUM_THREADS="10",
+                   OPENBLAS_NUM_THREADS="10", NUMEXPR_NUM_THREADS="10")
+        rc = subprocess.run([cfg.ms3d.python, *args, "--ps_cfg", ps_config], env=env,
                             cwd=cfg.ms3d.tools, stdout=log, stderr=subprocess.STDOUT).returncode
         if rc != 0:
             if hard:

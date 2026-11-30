@@ -37,18 +37,31 @@ def _frames(data: BoreasData, cfg: PipelineCfg) -> List[str]:
 
 
 # ---- stages ----------------------------------------------------------------
-def stage_build(cfg: PipelineCfg) -> str:
+def stage_build(cfg: PipelineCfg, force: bool = False) -> str:
+    wd, seq = cfg.dataset.workdir, cfg.dataset.seq_name
+    infos = Path(wd) / "sequences" / seq / f"{seq}.pkl"
+    if not force and infos.exists():
+        import pickle
+        n = len(pickle.load(open(infos, "rb")))
+        if n == len(_frames(BoreasData(cfg.data.root, cfg.data.sequence), cfg)):
+            print(f"[build] {seq}: {n} frames already built -> skip", flush=True)
+            link_into_ms3d(cfg)
+            return wd
     return build_dataset(cfg)
 
 
-def stage_detect(cfg: PipelineCfg) -> str:
+def stage_detect(cfg: PipelineCfg, force: bool = False) -> str:
     link_into_ms3d(cfg)                                  # idempotent; dataset may be prebuilt
     rd = _run_dir(cfg)
     write_dataset_config(cfg, rd)
-    return run_detection(cfg, str(rd / "ensemble_detections.txt"))
+    return run_detection(cfg, str(rd / "ensemble_detections.txt"), force=force)
 
 
-def stage_fuse(cfg: PipelineCfg) -> str:
+def stage_fuse(cfg: PipelineCfg, force: bool = False) -> str:
+    final = Path(cfg.fusion["save_dir"]) / "final_ps_dict.pkl"
+    if not force and final.exists():
+        print(f"[fuse] {final} exists -> skip", flush=True)
+        return str(final)
     rd = _run_dir(cfg)
     dets = rd / "ensemble_detections.txt"
     if not dets.exists():
@@ -58,11 +71,60 @@ def stage_fuse(cfg: PipelineCfg) -> str:
     return run_fusion(cfg, ps)
 
 
-def stage_mctrack(cfg: PipelineCfg) -> str:
+def stage_mctrack(cfg: PipelineCfg, force: bool = False) -> dict:
     """Post-fusion: re-track final_ps_dict.pkl with MCTrack (offline) -> persistent
-    track_ids + interpolation + world velocity, written as final_ps_dict_mctrack.pkl."""
+    track_ids + interpolation + world velocity, written as final_ps_dict_mctrack.pkl,
+    then dumped to CSV (native + true-lidar-frame) — the CSV is the deliverable."""
     from .mctrack import run_offline_tracking
-    return run_offline_tracking(cfg)
+    dst = Path(cfg.fusion["save_dir"]) / "final_ps_dict_mctrack.pkl"
+    if not force and dst.exists():
+        print(f"[mctrack] {dst} exists -> skip", flush=True)
+        return {"pkl": str(dst), **stage_csv(cfg)}
+    pkl = run_offline_tracking(cfg)
+    return {"pkl": pkl, **stage_csv(cfg)}
+
+
+def stage_csv(cfg: PipelineCfg) -> dict:
+    """MCTrack pkl -> native + true-lidar-frame CSVs (no ct_track, no video)."""
+    from .util.export import run_csv
+    return run_csv(cfg)
+
+
+def stage_ms3d(cfg: PipelineCfg, force: bool = False) -> str:
+    """Stages 1-3 for one sequence: materialize the dataset, run the detection
+    sweep, fuse -> final_ps_dict.pkl. Each stage skips completed work, so a rerun
+    after an interruption redoes only what is missing."""
+    stage_build(cfg, force=force)
+    stage_detect(cfg, force=force)
+    return stage_fuse(cfg, force=force)
+
+
+def stage_export(cfg: PipelineCfg) -> dict:
+    """Stage 5 — lidar-frame CSV -> ct_track -> per-frame txt labels -> video."""
+    from .util.export import run_export
+    return run_export(cfg)
+
+
+def stage_video_full(cfg: PipelineCfg, force: bool = False) -> dict:
+    """Full-route lidar-frame video (``<export.video stem>_full.mp4``) from the
+    existing CT_TRACK csv; renders every frame, does not re-run ct_track."""
+    from .util.export import run_video_full
+    return run_video_full(cfg, force=force)
+
+
+def stage_transfer(cfg: PipelineCfg, force: bool = False) -> dict:
+    """Stage 6 — ct_track lidar-frame labels -> per-radar-frame labels, re-timed
+    per azimuth (see transfer.py): <sequence>_radar.csv + labels_radar/ + check video."""
+    from .transfer import input_csv, render_video, run_transfer
+    out = Path(cfg.transfer.dir) / f"{cfg.data.sequence}_radar.csv"
+    if not force and out.exists():
+        print(f"[transfer] {out} exists -> skip", flush=True)
+        video = cfg.transfer.video
+        if video and not Path(video).exists():       # labels done, video missing
+            video = render_video(cfg, str(out), str(input_csv(cfg)))
+        return {"csv": str(out), "labels": str(Path(cfg.transfer.dir) / "labels_radar"),
+                "video": video}
+    return run_transfer(cfg)
 
 
 def stage_render(cfg: PipelineCfg, fname: str = "final_ps_dict.pkl", out: str = None) -> str:
@@ -75,7 +137,8 @@ def stage_render(cfg: PipelineCfg, fname: str = "final_ps_dict.pkl", out: str = 
                       front_color=fc, show_score=cfg.render.show_score,
                       rotate_deg=cfg.data.rotate_deg, show_velocity=cfg.render.show_velocity,
                       color_by_id=cfg.render.color_by_id,
-                      ego_comp_camera=cfg.render.ego_comp_camera)
+                      ego_comp_camera=cfg.render.ego_comp_camera,
+                      hide_ids=getattr(cfg.render, "hide_ids", False))
     out = vb.build(labels, out or cfg.render.out, fids)
     print(f"[render] wrote {out}", flush=True)
     return out

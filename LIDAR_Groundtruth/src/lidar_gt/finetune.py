@@ -15,7 +15,7 @@ CLI:
   python -m lidar_gt.finetune build --base <dir> --labels <dir> --out <dir>
   python -m lidar_gt.finetune train --head anchorhead   # or centerhead
 
-The exact recipe is in docs/finetuning.md.
+The exact recipe is in the README ("Fine-tuned heads").
 """
 from __future__ import annotations
 import argparse
@@ -103,7 +103,7 @@ def train_head(ms3d: MS3DCfg, head: str, gpus=(1, 2, 3), num_epochs: int = 10,
                extra_tag: str = "gtft_v3") -> None:
     """Fine-tune one head (anchorhead|centerhead) from the Waymo pretrained ckpt.
     Snapshotted config: configs/finetune/boreas_gtft_v3_pv_rcnn_plusplus_<head>_4f.yaml
-    (place it under MS3D tools/cfgs/target_custom/ — see docs/finetuning.md). For the
+    (place it under MS3D tools/cfgs/target_custom/ — see the README). For the
     vehicle-aligned re-FT pass, give the rotated head cfg via ``cfg_name`` and a
     distinct ``extra_tag`` so its checkpoints don't overwrite the un-rotated run."""
     cfg = cfg_name or f"cfgs/target_custom/boreas_gtft_v3_pv_rcnn_plusplus_{head}_4f.yaml"

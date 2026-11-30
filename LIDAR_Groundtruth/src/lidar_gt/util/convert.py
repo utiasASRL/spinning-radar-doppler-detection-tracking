@@ -122,6 +122,26 @@ def pkl_to_txt(pkl_path: str, txt_dir: str) -> str:
     return txt_dir
 
 
+def csv_to_txt(csv_path: str, txt_dir: str, frames=None) -> str:
+    """CSV -> one ``<frame>.txt`` per frame (same columns, minus the frame column).
+    ``frames`` (every frame id of the sequence) makes frames with no boxes come out
+    as empty files instead of missing ones — a label folder should cover the clip."""
+    rows: dict = {}
+    with open(csv_path) as f:
+        next(f)  # header
+        for line in f:
+            line = line.strip()
+            if line:
+                tok = line.split(",")
+                rows.setdefault(tok[0], []).append(tok[1:])
+    os.makedirs(txt_dir, exist_ok=True)
+    for frame in (frames if frames is not None else rows):
+        with open(os.path.join(txt_dir, f"{frame}.txt"), "w") as f:
+            for tok in rows.get(str(frame), []):
+                f.write(" ".join(tok) + "\n")
+    return txt_dir
+
+
 def txt_to_pkl(txt_dir: str, pkl_path: str) -> str:
     out = {}
     for name in sorted(os.listdir(txt_dir)):
@@ -139,7 +159,7 @@ def txt_to_pkl(txt_dir: str, pkl_path: str) -> str:
 
 
 _MODES = {"pkl2csv": pkl_to_csv, "csv2pkl": csv_to_pkl,
-          "pkl2txt": pkl_to_txt, "txt2pkl": txt_to_pkl}
+          "pkl2txt": pkl_to_txt, "txt2pkl": txt_to_pkl, "csv2txt": csv_to_txt}
 
 
 if __name__ == "__main__":

@@ -140,7 +140,7 @@ class Boxes:
 
     # ---- rendering ----------------------------------------------------------
     def render_bev(self, ax, color="#00ff00", lw=1.4, draw_heading=True, label_ids=False,
-                   front_color=None, draw_score=False, color_by_id=False):
+                   front_color=None, draw_score=False, color_by_id=False, id_fontsize=5):
         corners = self.corners_bev()
         for i in range(len(self)):
             c = id_color(self.track_ids[i]) if (color_by_id and self.track_ids[i] >= 0) else color
@@ -153,12 +153,18 @@ class Boxes:
                 front = corners[i][[0, 1]].mean(axis=0)
                 ax.plot([self.boxes[i, 0], front[0]], [self.boxes[i, 1], front[1]],
                         color=(front_color or c), linewidth=lw * 0.7, alpha=0.8)
+            # clip_on: matplotlib text defaults to clip_on=False, so an id whose box has
+            # left the panel keeps drawing in the margin outside the axes long after the
+            # box itself is gone. Both labels must clip to the panel like the box does.
             if label_ids and self.track_ids[i] >= 0:
+                import matplotlib.patheffects as pe
                 ax.text(self.boxes[i, 0], self.boxes[i, 1], str(self.track_ids[i]),
-                        color=c, fontsize=5, ha="center", va="center")
+                        color=c, fontsize=id_fontsize, ha="center", va="center", weight="bold",
+                        clip_on=True,
+                        path_effects=[pe.withStroke(linewidth=max(1.5, id_fontsize * 0.35), foreground="black")])
             if draw_score:
                 ax.text(self.boxes[i, 0], self.boxes[i, 1] + 1.2, f"{self.scores[i]:.2f}",
-                        color=c, fontsize=4, ha="center", va="bottom")
+                        color=c, fontsize=4, ha="center", va="bottom", clip_on=True)
 
     def project_to_image(self, lidar2img: np.ndarray):
         """Return a list of (8,3) homogeneous corner arrays [u*d, v*d, d] (one per

@@ -34,8 +34,12 @@ class VideoBuilder:
                  box_color=(0, 255, 0), classes: Sequence[str] = None,
                  front_color=None, show_score: bool = False, rotate_deg: float = 0.0,
                  show_velocity: bool = False, color_by_id: bool = False,
-                 ego_comp_camera: bool = False):
+                 ego_comp_camera: bool = False, bev_dpi: int = 100, id_fontsize: float = 5,
+                 velocity_frame: str = "world", hide_ids: bool = False):
         self.data, self.fps, self.bev_lim = data, fps, bev_lim
+        self.bev_dpi, self.id_fontsize = bev_dpi, id_fontsize   # BEV render resolution + track-id label size
+        self.velocity_frame = velocity_frame                   # "world" (rotate via ego pose) or "lidar" (draw as-is)
+        self.hide_ids = hide_ids                               # suppress the BEV track-id labels
         self.score_thr, self.panels, self.box_color = score_thr, tuple(panels), box_color
         self.classes = tuple(classes) if classes else None   # render only these classes (None=all)
         # opt-in: distinct front-face color (cv2 BGR for camera) + per-box score text
@@ -78,7 +82,10 @@ class VideoBuilder:
                             cv2.FONT_HERSHEY_SIMPLEX, 0.5, c, 1, cv2.LINE_AA)
 
     def _camera_panel(self, frame_id, boxes, gt_boxes=None) -> np.ndarray:
-        img = self.data.camera_image(frame_id).copy()
+        # pyboreas hands back RGB (it BGR2RGBs after imread), but everything below —
+        # cv2's draw calls and VideoWriter — works in BGR, so without this the red and
+        # blue channels come out swapped in the video (blue sky rendered orange).
+        img = cv2.cvtColor(self.data.camera_image(frame_id), cv2.COLOR_RGB2BGR)
         # ego_comp_camera: project via world at the two sensors' own timestamps to
         # cancel ego motion over the lidar<->camera sync gap; else the static extrinsic.
         P = (self.data.lidar2img_ego(frame_id) if self.ego_comp_camera
@@ -93,14 +100,18 @@ class VideoBuilder:
         return img
 
     def _draw_velocity(self, ax, boxes: Boxes, frame_id, seconds: float = 1.0, min_speed: float = 0.5):
-        """Draw each box's world velocity as a BEV arrow (~`seconds` of travel) with a
-        km/h label. ``boxes`` are already in the BEV (rotated-lidar) frame; their
-        ``velocities`` are world-frame, so rotate them into the BEV frame via the ego
-        pose: v_bev = R(rotate_deg) . R_lidar_world . v_world. Stationary boxes skipped."""
+        """Draw each box's velocity as a BEV arrow (~`seconds` of travel) with a km/h label.
+        ``boxes`` are in the BEV (rotated-lidar) frame. Their ``velocities`` are either
+        world-frame (velocity_frame="world": rotate in via the ego pose,
+        v_bev = R(rotate_deg) . R_lidar_world . v_world) or already lidar-frame
+        (velocity_frame="lidar": only re-apply the BEV rotation). Stationary boxes skipped."""
         if boxes.velocities is None or len(boxes) == 0:
             return
-        R_lw = self.data.pose(frame_id)[:3, :3].T                 # world -> lidar rotation
-        Rb = rot_z(self.rotate_deg)[:2, :2] @ R_lw[:2, :2]        # world -> BEV (rotated-lidar)
+        if self.velocity_frame == "lidar":                        # already lidar-frame
+            Rb = rot_z(self.rotate_deg)[:2, :2]
+        else:                                                     # world-frame -> BEV via ego pose
+            R_lw = self.data.pose(frame_id)[:3, :3].T             # world -> lidar rotation
+            Rb = rot_z(self.rotate_deg)[:2, :2] @ R_lw[:2, :2]
         for i in range(len(boxes)):
             speed = float(np.hypot(*boxes.velocities[i]))
             if speed < min_speed:                                 # skip parked/stationary (no clutter)
@@ -120,16 +131,16 @@ class VideoBuilder:
             boxes = boxes.transform(T)
             if gt_boxes is not None:
                 gt_boxes = gt_boxes.transform(T)
-        fig, ax = plt.subplots(figsize=(8, 8), dpi=100)
+        fig, ax = plt.subplots(figsize=(8, 8), dpi=self.bev_dpi)
         ax.scatter(pts[:, 0], pts[:, 1], s=0.2, c="0.55", linewidths=0)
         if gt_boxes is not None:
             gt_boxes.render_bev(ax, color="#00ff00")              # GT green
-            boxes.render_bev(ax, color="#3a8cff", label_ids=True,
+            boxes.render_bev(ax, color="#3a8cff", label_ids=not self.hide_ids, id_fontsize=self.id_fontsize,
                              draw_score=self.show_score, color_by_id=self.color_by_id)  # pred blue (no yellow front in BEV)
             ax.text(0.02, 0.985, "GT", color="#00ff00", transform=ax.transAxes, va="top", weight="bold")
             ax.text(0.02, 0.95, "PRED", color="#3a8cff", transform=ax.transAxes, va="top", weight="bold")
         else:
-            boxes.render_bev(ax, color="#00ff00", label_ids=True,
+            boxes.render_bev(ax, color="#00ff00", label_ids=not self.hide_ids, id_fontsize=self.id_fontsize,
                              draw_score=self.show_score, color_by_id=self.color_by_id)  # no yellow front in BEV
         if self.show_velocity:
             self._draw_velocity(ax, boxes, frame_id)
@@ -168,6 +179,8 @@ class VideoBuilder:
                 gtb = gt.get(fid) if gt else None
                 frame = self.render_frame(fid, labels.get(fid, Boxes.empty()), gtb)
                 cv2.imwrite(f"{td}/{i:06d}.jpg", frame)
+                if (i + 1) % 200 == 0:
+                    print(f"[video] {i + 1}/{len(fids)} frames", flush=True)
             subprocess.run(["ffmpeg", "-y", "-framerate", str(self.fps), "-i", f"{td}/%06d.jpg",
                             "-pix_fmt", "yuv420p", "-c:v", "libx264", "-crf", "20", str(out_path)],
                            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

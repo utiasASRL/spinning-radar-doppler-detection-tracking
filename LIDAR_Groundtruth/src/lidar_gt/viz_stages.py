@@ -128,9 +128,8 @@ def main():
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--run", required=True, type=Path,
                     help="run folder (tuning dir or its ps_ensemble_b subdir)")
-    ap.add_argument("--config", type=Path,
-                    default=Path("LIDAR_Groundtruth/configs/ensemble_b.yaml"),
-                    help="pipeline YAML for data root/sequence + shift_coor")
+    ap.add_argument("--config", type=Path, required=True,
+                    help="single-sequence pipeline YAML for data root/sequence + shift_coor")
     ap.add_argument("--frame", type=int, default=None,
                     help="frame index into the clip (default: busiest frame)")
     ap.add_argument("--frame-id", type=str, default=None,

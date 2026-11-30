@@ -25,9 +25,43 @@ import copy
 import json
 import math
 import sys
+from functools import lru_cache
 
 import numpy as np
 import yaml
+
+
+def _cache_box_corners(BBox):
+    """Memoize the pure pose-to-corners calculation across association pairs."""
+    original = BBox.transform_3dbox2corners
+
+    @lru_cache(maxsize=8192)
+    def corners(pose):
+        return original(None, pose)
+
+    def cached(self, global_xyz_lwh_yaw):
+        # Return a fresh array, preserving the original mutation semantics.
+        return corners(tuple(global_xyz_lwh_yaw)).copy()
+
+    BBox.transform_3dbox2corners = cached
+
+
+def _skip_unused_backpredict(matching, cfg):
+    """Avoid a pure cost computation discarded by single-class Predict mode."""
+    if len(cfg["CATEGORY_LIST"]) != 1:
+        return
+    category = cfg["CATEGORY_MAP_TO_NUMBER"][cfg["CATEGORY_LIST"][0]]
+    if (cfg["MATCHING"]["BEV"]["COST_STATE"][category] != "Predict"
+            or cfg["MATCHING"]["BEV"]["COST_MODE"][category] != "RO_GDIOU_3D"):
+        return
+    original = matching.cal_rotation_gdiou_inbev
+
+    def cost(trk, det, settings, cal_flag=None):
+        if cal_flag == "BackPredict":
+            return 0.0  # Not read by cost_calculate_general in Predict mode.
+        return original(trk, det, settings, cal_flag=cal_flag)
+
+    matching.cal_rotation_gdiou_inbev = cost
 
 
 def _build_frames(scene_frames, cfg, Frame, BBox):
@@ -61,6 +95,8 @@ def main():
     ap.add_argument("--base_json", required=True)
     ap.add_argument("--cfg", required=True)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--no-corner-cache", action="store_true")
+    ap.add_argument("--no-cost-shortcut", action="store_true")
     args = ap.parse_args()
 
     sys.path.insert(0, args.mctrack_root)
@@ -68,7 +104,13 @@ def main():
     from tracker.bbox import BBox
     from tracker.base_tracker import Base3DTracker
 
+    if not args.no_corner_cache:
+        _cache_box_corners(BBox)
+
     cfg = yaml.load(open(args.cfg), Loader=yaml.Loader)
+    if not args.no_cost_shortcut:
+        import tracker.matching as matching
+        _skip_unused_backpredict(matching, cfg)
     scene = json.load(open(args.base_json))
     frames = _build_frames(scene["frames"], cfg, Frame, BBox)
 
@@ -81,12 +123,15 @@ def main():
     # ---- GLOBAL (offline) post-processing: gap interpolation + score filter ----
     trajs = tracker.post_processing()    # filtering() mutates each traj: mean-logit score + gap interp
     fids = [f.frame_id for f in frames]
-    for fid in fids:                     # add interpolated gap-fill boxes
-        for tid in sorted(trajs.keys()):
-            for bbox in trajs[tid].bboxes:
-                if (bbox.frame_id == fid and bbox.is_interpolation
-                        and tid not in per_frame[fid]):
-                    per_frame[fid][tid] = bbox
+    # Add each gap-fill box once. Iterating sorted track IDs preserves the
+    # original per-frame insertion order without rescanning every trajectory
+    # for every frame (quadratic in sequence length).
+    for tid in sorted(trajs.keys()):
+        for bbox in trajs[tid].bboxes:
+            fid = bbox.frame_id
+            if (bbox.is_interpolation and fid in per_frame
+                    and tid not in per_frame[fid]):
+                per_frame[fid][tid] = bbox
     keep = {tid: t for tid, t in trajs.items()
             if _track_score(t) > 0.0 and t.bboxes
             and t.bboxes[0].det_score > cfg["THRESHOLD"]["GLOBAL_TRACK_SCORE"]}

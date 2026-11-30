@@ -33,9 +33,6 @@ from .util.transforms import rot_z
 
 _VEHICLE_TO_CAR = {"Vehicle": "car"}            # MS3D class name -> MCTrack category
 _CLS_ID = 1                                     # write-back cls id for "car" (final_ps convention)
-_CONF_TH = 0.8                                  # MS3D-style two-tier: cls +1 if track score >= this,
-                                                # -1 (unconfident) otherwise. The MCTrack keep-floor
-                                                # (GLOBAL_TRACK_SCORE in the cfg) drops tracks below ~0.5.
 
 
 def _frame_ids(cfg: PipelineCfg, present: set) -> list:
@@ -72,6 +69,7 @@ def run_offline_tracking(cfg: PipelineCfg, out_name: str = "final_ps_dict_mctrac
         raise FileNotFoundError(f"{final} missing — run `fuse` first")
     deg = cfg.data.rotate_deg
     shift_z = cfg.fusion.get("shift_coor", 2.05)
+    conf_th = cfg.mctrack.conf_th
 
     # final_ps -> rotated-lidar Boxes (z un-shifted), then -> true lidar -> world
     raw = load_ms3d_labels(str(final), shift_z=shift_z)
@@ -117,7 +115,7 @@ def run_offline_tracking(cfg: PipelineCfg, out_name: str = "final_ps_dict_mctrac
         gb[:, :7] = lidar.boxes
         gb[:, 2] += shift_z                                        # back to SHIFT_COOR-shifted frame
         gb[:, 8] = lidar.scores
-        gb[:, 7] = np.where(lidar.scores >= _CONF_TH, _CLS_ID, -_CLS_ID)  # two-tier: +1 conf, -1 unconf
+        gb[:, 7] = np.where(lidar.scores >= conf_th, _CLS_ID, -_CLS_ID)  # two-tier: +1 conf, -1 unconf
         out[f] = {"gt_boxes": gb,
                   "track_ids": np.array([r["track_id"] for r in rows], np.int64),
                   "global_velocity": np.array([r["velocity"] for r in rows])}

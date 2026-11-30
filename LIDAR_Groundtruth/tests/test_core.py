@@ -88,13 +88,73 @@ def test_extract_tracks_groups_by_id_time_ordered():
 
 
 # ---- unit: production config -----------------------------------------------
-def test_ensemble_b_config_is_36_views():
+def test_zfull_config_is_12_views():
     from lidar_gt.util.config import PipelineCfg
-    cfg_path = os.path.join(os.path.dirname(__file__), "..", "configs", "ensemble_b.yaml")
-    c = PipelineCfg.from_yaml(cfg_path)
+    cfg_path = os.path.join(os.path.dirname(__file__), "..", "configs", "zfull", "zfull_ms3d.yaml")
+    c = PipelineCfg.all_from_yaml(cfg_path)[0]
     names = [h.name for h in c.detect.heads]
-    assert len(names) == len(set(names)) == 6             # unique heads -> no eval_tag collision
-    assert len(c.detect.heads) * len(c.detect.sweeps) * len(c.detect.tta) == 36
+    assert len(names) == len(set(names)) == 2             # unique heads -> no eval_tag collision
+    assert len(c.detect.heads) * len(c.detect.sweeps) * len(c.detect.tta) == 12
+
+
+def test_zfull_config_expands_per_sequence():
+    from lidar_gt.util.config import PipelineCfg
+    cfg_path = os.path.join(os.path.dirname(__file__), "..", "configs", "zfull", "zfull_ms3d.yaml")
+    cfgs = PipelineCfg.all_from_yaml(cfg_path)
+    assert len(cfgs) == 28
+    seqs = [c.data.sequence for c in cfgs]
+    assert len(set(seqs)) == 28                           # unique -> no eval_tag/workdir collision
+    assert not any("{" in s for c in cfgs
+                   for s in (c.name, c.data.root, c.dataset.workdir,
+                             c.fusion["save_dir"], c.export.dir, c.export.video))
+    one = PipelineCfg.from_yaml(cfg_path, sequence=seqs[0])
+    assert one.data.sequence == seqs[0]
+
+
+# ---- unit: lidar-frame export ----------------------------------------------
+def test_to_lidar_frame_undoes_rotation_yaw_and_shift(tmp_path):
+    from lidar_gt.util import convert
+    from lidar_gt.util.export import to_lidar_frame
+    # one box, +90deg rotated frame, z carrying SHIFT_COOR, world velocity +x
+    src = tmp_path / "in.csv"
+    src.write_text(",".join(["frame"] + convert.COLS) + "\n"
+                   "100,7,1.0,0.0,3.05,4.0,2.0,1.5,0.0,1,0.9,2.0,0.0\n")
+    dst = tmp_path / "out.csv"
+    to_lidar_frame(str(src), str(dst), {"100": np.eye(4)}, 90.0, 2.05)
+    row = dst.read_text().splitlines()[1].split(",")
+    x, y, z, yaw = float(row[2]), float(row[3]), float(row[4]), float(row[8])
+    assert (x, y) == pytest.approx((0.0, -1.0), abs=1e-12)   # R(-90) @ (1,0)
+    assert yaw == pytest.approx(np.deg2rad(90), abs=1e-12)   # -(0 - 90deg), pyboreas sign
+    assert z == pytest.approx(1.0, abs=1e-12)                # 3.05 - 2.05
+    assert (float(row[11]), float(row[12])) == pytest.approx((2.0, 0.0), abs=1e-12)  # identity pose
+
+
+def test_ct_track_csv_drops_cls_and_still_loads(tmp_path):
+    from lidar_gt.util.export import _drop_cls, load_csv_boxes
+    src = tmp_path / "in.csv"
+    src.write_text("frame,track_id,x,y,z,l,w,h,yaw,cls,score,vx,vy\n"
+                   "100,7,1.0,2.0,-1.2,4.6,2.1,1.7,0.5,1,0.93,3.0,0.1\n")
+    dst = tmp_path / "CT_TRACK_in.csv"
+    _drop_cls(src, dst)
+    assert dst.read_text().splitlines()[0] == "frame,track_id,x,y,z,l,w,h,yaw,score,vx,vy"
+    # the loader is header-driven, so both schemas must give identical Boxes
+    a, b = load_csv_boxes(str(src)), load_csv_boxes(str(dst))
+    assert np.allclose(a["100"].boxes, b["100"].boxes)
+    assert np.allclose(a["100"].scores, b["100"].scores)
+    assert np.allclose(a["100"].velocities, b["100"].velocities)
+    assert a["100"].boxes[0, 6] == pytest.approx(-0.5)      # phi_ol -> standard CCW
+
+
+def test_csv_to_txt_covers_boxless_frames(tmp_path):
+    from lidar_gt.util import convert
+    src = tmp_path / "in.csv"
+    src.write_text(",".join(["frame"] + convert.COLS) + "\n"
+                   "100,7,1.0,2.0,3.0,4.0,2.0,1.5,0.5,1,0.9,0.0,0.0\n")
+    d = convert.csv_to_txt(str(src), str(tmp_path / "labels"), frames=["100", "200"])
+    assert sorted(os.listdir(d)) == ["100.txt", "200.txt"]
+    assert open(os.path.join(d, "100.txt")).read().split() == \
+        ["7", "1.0", "2.0", "3.0", "4.0", "2.0", "1.5", "0.5", "1", "0.9", "0.0", "0.0"]
+    assert open(os.path.join(d, "200.txt")).read() == ""    # frame kept, no boxes
 
 
 # ---- integration: pyboreas-backed loading + eval ---------------------------

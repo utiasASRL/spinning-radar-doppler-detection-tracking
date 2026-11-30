@@ -57,19 +57,24 @@ def vehicle_filter(pkl_path: str, ego_rect=None) -> str:
 
 
 def _views(cfg: PipelineCfg) -> List[Tuple]:
-    """Enumerate (head, sweeps, tta, eval_tag) for all 36 views."""
+    """Enumerate (head, sweeps, tta, eval_tag) for all 36 views. The eval_tag is
+    namespaced by head AND sequence: MS3D writes result.pkl under the *model's*
+    output tree, not the target dataset's, so two sequences sharing a tag would
+    overwrite each other (and the glob below would pick the wrong one)."""
     tasks = []
     for h in cfg.detect.heads:
         for sw in cfg.detect.sweeps:
             for tta in cfg.detect.tta:
-                et = f"{h.name}_s{sw}_{tta['tag']}"     # unique per head -> no collision
+                et = f"{cfg.dataset.seq_name}_{h.name}_s{sw}_{tta['tag']}"
                 tasks.append((h, sw, tta["val"], et))
     return tasks
 
 
-def run_detection(cfg: PipelineCfg, dets_txt: str) -> str:
+def run_detection(cfg: PipelineCfg, dets_txt: str, force: bool = False) -> str:
     """Run every view, vehicle-filter it, and write the ensemble list to
-    ``dets_txt`` (one ``path,1,1,1`` line per view). Returns dets_txt."""
+    ``dets_txt`` (one ``path,1,1,1`` line per view). Views whose ``*_veh.pkl``
+    already exists are skipped unless ``force`` — an interrupted sweep resumes
+    instead of redoing hours of inference. Returns dets_txt."""
     tools = cfg.ms3d.tools
     # absolute: MS3D tools run with cwd=tools, so the paths we glob and hand to
     # fusion must be absolute (a relative out_root breaks the fusion stage).
@@ -84,6 +89,11 @@ def run_detection(cfg: PipelineCfg, dets_txt: str) -> str:
 
     def run_gpu(gpu):
         for h, sw, tta, et in buckets[gpu]:
+            done = glob.glob(f"{out_root}/**/{et}/result_veh.pkl", recursive=True)
+            if done and not force:
+                produced[et] = done[0]
+                print(f"[detect] GPU{gpu} SKIP {et} (already done)", flush=True)
+                continue
             print(f"[detect] GPU{gpu} START {et}", flush=True)
             cmd = [cfg.ms3d.python, "test.py",
                    "--cfg_file", cfg.ms3d.abspath(h.cfg), "--ckpt", cfg.ms3d.abspath(h.ckpt),
@@ -91,7 +101,15 @@ def run_detection(cfg: PipelineCfg, dets_txt: str) -> str:
                    "--custom_target_scenes", "--extra_tag", h.extra_tag, "--eval_tag", et,
                    "--batch_size", str(cfg.detect.batch_size), "--workers", str(cfg.detect.workers),
                    "--set", *_SET, "DATA_CONFIG_TAR.DATA_PATH", data_path]
-            r = subprocess.run(cmd, cwd=tools, env=dict(os.environ, CUDA_VISIBLE_DEVICES=str(gpu)),
+            # Cap BLAS/OpenMP threads per view. Unpinned, each test.py spawns ~40 threads
+            # (one per core); with one view per GPU plus other pipeline stages that is 100+
+            # threads on 40 cores, and the box burns >50% of its CPU in kernel spin-wait
+            # while the GPUs sit starved. Measured: 0.32 GPU-s/frame-view oversubscribed
+            # vs 0.19 isolated. Each view only uses ~6 cores productively.
+            r = subprocess.run(cmd, cwd=tools,
+                               env=dict(os.environ, CUDA_VISIBLE_DEVICES=str(gpu),
+                                        OMP_NUM_THREADS="6", MKL_NUM_THREADS="6",
+                                        OPENBLAS_NUM_THREADS="6", NUMEXPR_NUM_THREADS="6"),
                                stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
             if r.returncode != 0:
                 raise RuntimeError(f"detection view {et} failed (rc={r.returncode})")
