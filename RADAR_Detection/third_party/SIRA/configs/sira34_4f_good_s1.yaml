@@ -1,0 +1,25 @@
+# SIRA-34 (4 frames), train good weather. Paper Table 5 recipe.
+# Targets (Tables 1/6): mAP@0.3/0.5/0.7 = 68.68 / 58.11 / 22.81 (mean of 10 seeds).
+variant: sira
+depth: 34
+root: /raid/dli/radiate
+train_split: good_weather
+tau: 1
+
+batch_size: 16
+lr: 5.0e-4
+weight_decay: 0.01
+weight_decay_dest: 1.0e-5
+epochs: 10
+lr_steps: [5]
+lr_gamma: 0.1
+amp: true
+num_workers: 8
+seed: 1
+
+eval_every: 1
+eval_topk: 8
+eval_score_thr: 0.05
+log_every: 100
+pretrained_backbone: false
+out_dir: /raid/exi/sira/runs/sira34_4f_good_s1

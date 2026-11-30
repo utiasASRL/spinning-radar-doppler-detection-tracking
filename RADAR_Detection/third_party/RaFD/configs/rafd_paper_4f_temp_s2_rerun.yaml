@@ -1,0 +1,44 @@
+# Paper-faithful RaFD cost-volume: matches arXiv:2509.16261 stated architecture as closely as possible.
+# Diffs from current reimpl -> paper: n_layers 3->2, n_heads 8->1, flow_cost_res 24->64,
+# flow_cross_layers 1->2, flow weight 0.2->1.0, flow loss smooth_l1->l1, batch 12->8.
+# Paper-silent items kept as current reimpl (2theta orientation, K=100, n_points=4, cosine, pretrained).
+# Same train/eval procedure as the current reimpl.
+model: rafd
+root: /raid/dli/radiate
+train_split: good_weather
+n_frames: 4
+tau: 1
+n_layers: 2
+n_heads: 1
+use_enhance: true
+use_flow: true
+flow_guided: true
+ego_align: false
+return_pose: false
+flow_cost_res: 64
+flow_cross_layers: 2
+flow_mode: costvol
+flow_loss_norm: l1
+
+batch_size: 8
+lr: 0.0002
+weight_decay: 0.01
+epochs: 10
+cosine: true
+grad_clip: 35.0
+amp: true
+num_workers: 8
+drop_empty_train: false
+
+loss_weights: {hm: 1.0, score: 1.0, reg: 1.0, wh: 0.1, ori: 1.0, flow: 1.0}
+
+eval_every: 2
+eval_topk: 100
+eval_score_thr: 0.1
+log_every: 100
+pretrained_backbone: true
+out_dir: /raid/exi/rafd/runs/rafd_paper_4f_temp_s2_rerun
+flow_temp: true
+select_metric: 0.7
+keep_epoch_ckpts: true
+seed: 2
