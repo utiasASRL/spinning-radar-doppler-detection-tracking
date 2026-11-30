@@ -134,15 +134,15 @@ RaFD's data and evaluation code. Box geometry and the tracking metrics come from
 ## 5. RADIATE reproduction
 
 Both detectors were first checked against their published RADIATE results, with four
-input frames and three seeds per split. RADIATE defines no validation split, so each
+input frames and three seeds per row. RADIATE defines no validation split, so each
 run is reported at its best epoch on the test split.
 
-| Row | Configs | Training split |
-|---|---|---|
-| RaFD, good weather | `third_party/RaFD/configs/rafd_paper_4f_temp.yaml` (seeds 0 and 1), `rafd_paper_4f_temp_s2_rerun.yaml` (seed 2) | the 31 good-weather folders |
-| RaFD, good + bad weather | `rafd_paper_4f_gb_temp.yaml` (seeds 0, 1, 2) | the 31 good-weather folders and the 12 good + bad folders together |
-| SIRA, good weather | `third_party/SIRA/configs/sira34_4f_good.yaml`, `_s1`, `_s2` | the 31 good-weather folders |
-| SIRA, good + bad weather | `sira34_4f_gb12_s0.yaml`, `_s1`, `_s2` | the 12 good + bad folders |
+| Row | Configs |
+|---|---|
+| RaFD, good weather | `third_party/RaFD/configs/rafd_paper_4f_temp.yaml` (seeds 0 and 1), `rafd_paper_4f_temp_s2_rerun.yaml` (seed 2) |
+| RaFD, good + bad weather | `rafd_paper_4f_gb_temp.yaml` (seeds 0, 1, 2) |
+| SIRA, good weather | `third_party/SIRA/configs/sira34_4f_good.yaml`, `_s1`, `_s2` |
+| SIRA, good + bad weather | `sira34_4f_gb12_s0.yaml`, `_s1`, `_s2` |
 
 RaFD seeds other than the one in the file are set on the command line:
 `python train.py configs/rafd_paper_4f_temp.yaml --override seed=1 out_dir=<dir>`.
@@ -150,7 +150,20 @@ Per-seed SIRA numbers are in `third_party/SIRA/RESULTS.md`.
 
 ---
 
-## 6. Conventions
+## 6. Trained models
+
+The trained models are not hosted publicly. They are available on request: email the
+author at ericx.xie@mail.utoronto.ca.
+
+- **Radar detectors:** RaFD and SIRA trained on Boreas-RT, on raw radar images and on
+  Doppler-undistorted images (ground-truth and radar-estimated ego velocity).
+- **Lidar detectors:** the two fine-tuned PV-RCNN++ models of the labelling pipeline.
+  These also need proof of Waymo Open Dataset registration; see
+  `../LIDAR_Groundtruth/third_party/README.md`.
+
+---
+
+## 7. Conventions
 
 - **BEV image.** Cartesian, ±75.2 m at 1024 × 1024 px (0.147 m per pixel), matching
   the lidar detector's range.

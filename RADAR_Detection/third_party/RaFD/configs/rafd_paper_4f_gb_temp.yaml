@@ -1,5 +1,4 @@
-# RaFD with four input frames, trained on the union of the RADIATE good-weather and
-# good + bad weather training folders (train_split: good_and_bad_weather).
+# RaFD with four input frames, trained on RADIATE good + bad weather data.
 # Settings stated in the RaFD paper (arXiv:2509.16261): n_layers 2, n_heads 1,
 # flow_cost_res 64, flow_cross_layers 2, unit-weight L1 flow loss, batch size 8.
 # Not stated in the paper, our choices: 2-theta orientation encoding, K=100,

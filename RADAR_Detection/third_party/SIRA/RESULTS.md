@@ -9,10 +9,8 @@ are specified in `SPEC.md`, the code structure in `DESIGN.md`.
 
 - **Data.** RADIATE, single "vehicle" class, 256 x 256 px centre crop of the
   Cartesian radar image, following the benchmark convention of TempoRadar and SIRA.
-- **Splits.** Folder-based, from each scene's `meta.json`: good weather (31 training
-  folders, `train_split: good_weather`), good + bad weather (the 12 folders tagged
-  `train_good_and_bad_weather`, `train_split: bad_only`) and test (17 folders,
-  11,289 frames).
+- **Splits.** Folder-based, from each scene's `meta.json`: the good-weather and
+  good + bad weather training sets, and the test set (17 folders, 11,289 frames).
 - **Metric.** Mean average precision at rotated-box IoU 0.3 / 0.5 / 0.7, score
   threshold 0.05, top-8 heatmap peaks decoded per frame. The evaluator is shared with
   the RaFD reproduction (`../RaFD/rafd/eval/rotated_map.py`).
