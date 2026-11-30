@@ -3,5 +3,7 @@ __pycache__/
 .pytest_cache/
 *.pyc
 _debug/
-/third_party/
-/cluster/cc.env
+/third_party/RaFD/
+/third_party/SIRA/
+/third_party/refs/
+/cluster/

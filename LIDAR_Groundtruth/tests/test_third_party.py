@@ -270,7 +270,8 @@ def _gitmodules() -> dict:
 
 
 def test_gitmodules_declares_the_vendored_repos():
-    assert _gitmodules() == SUBMODULES
+    ours = {p: u for p, u in _gitmodules().items() if p.startswith("LIDAR_Groundtruth/")}
+    assert ours == SUBMODULES
 
 
 def test_config_default_roots_are_submodules():
@@ -290,6 +291,7 @@ def test_submodules_are_recorded_and_not_drifted():
     assert all(l.startswith("160000 ") for l in ls)
     st = subprocess.run(["git", "submodule", "status"], cwd=ROOT,
                         capture_output=True, text=True, check=True).stdout.splitlines()
+    st = [l for l in st if l[1:].split()[1] in SUBMODULES]
     assert len(st) == len(SUBMODULES)
     assert [l for l in st if l[0] in "+U"] == []
 

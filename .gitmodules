@@ -10,3 +10,6 @@
 [submodule "LIDAR_Groundtruth/third_party/ct_track"]
 	path = LIDAR_Groundtruth/third_party/ct_track
 	url = https://github.com/utiasASRL/ct_track.git
+[submodule "RADAR_Detection/third_party/spinning-radar-doppler"]
+	path = RADAR_Detection/third_party/spinning-radar-doppler
+	url = https://github.com/utiasASRL/spinning-radar-doppler.git
