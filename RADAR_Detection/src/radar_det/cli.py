@@ -149,14 +149,20 @@ def _subsample(split, cap):
     return torch.utils.data.Subset(split, list(range(0, len(split), stride)))
 
 
-def _report(model, splits, cfg):
+def _report(model, splits, cfg, dump_prefix=None, seq_names=None):
     workers = int(getattr(cfg.train, "num_workers", 0)) if hasattr(cfg, "train") else 0
     spawn = bool(getattr(cfg.train, "loader_spawn", False)) if hasattr(cfg, "train") else False
     for name, split in splits:
+        # dump_prefix: the same forward pass also writes every box to
+        # <prefix>_<split>.csv, so tracking gets its input without a second pass.
         results = Evaluator(model, split, score_thr=cfg.eval.score_thr, num_workers=workers,
-                            loader_spawn=spawn).evaluate(tuple(cfg.eval.iou_thrs))
+                            loader_spawn=spawn, seq_names=seq_names).evaluate(
+            tuple(cfg.eval.iou_thrs),
+            dump_csv=f"{dump_prefix}_{name}.csv" if dump_prefix else None)
         print(f"  {name:4s}  " + "  ".join(
-            f"AP@{iou_thr}={metrics['AP']:.3f}" for iou_thr, metrics in results.items()))
+            # 5 decimals: the paper table quotes AP*100 to 2 dp, so 3 decimals here
+            # (0.1 on that scale) would lose the digits it needs.
+            f"AP@{iou_thr}={metrics['AP']:.5f}" for iou_thr, metrics in results.items()))
 
 
 def cmd_train(cfg, resume=False):
@@ -213,12 +219,13 @@ def cmd_train(cfg, resume=False):
                      str(Path(cfg.train.out_dir) / "infer_test.mp4"), "infer", model)
 
 
-def cmd_eval(cfg, ckpt):
+def cmd_eval(cfg, ckpt, dump_csv=None):
     grid, dataset = build_data(cfg)
     _, val_set, test_set = _split(cfg, dataset)
     model = build_detector(cfg.model, grid, _in_channels(cfg))
     model.load_state_dict(torch.load(ckpt, map_location="cpu")["model"])
-    _report(model, [("val", val_set), ("test", test_set)], cfg)
+    _report(model, [("val", val_set), ("test", test_set)], cfg,
+            dump_prefix=dump_csv, seq_names=[s.seq for s in cfg.data.sequences])
 
 
 def cmd_viz(cfg, ckpt, count, out_dir):
@@ -305,6 +312,10 @@ def main():
                                     help="continue from out_dir/last.pt if it exists")
         if cmd_name in ("eval", "viz"):
             cmd_parser.add_argument("--ckpt", required=True)
+        if cmd_name == "eval":
+            cmd_parser.add_argument("--dump-csv", metavar="PREFIX",
+                                    help="also write every prediction to <PREFIX>_<split>.csv "
+                                         "in the same forward pass (tracking's input)")
         if cmd_name == "viz":
             cmd_parser.add_argument("--n", type=int, default=8)
             cmd_parser.add_argument("--out", default="_debug/viz")
@@ -331,7 +342,7 @@ def main():
     if args.cmd == "train":
         cmd_train(cfg, resume=args.resume)
     elif args.cmd == "eval":
-        cmd_eval(cfg, args.ckpt)
+        cmd_eval(cfg, args.ckpt, args.dump_csv)
     elif args.cmd == "viz":
         cmd_viz(cfg, args.ckpt, args.n, args.out)
     else:

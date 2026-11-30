@@ -69,7 +69,8 @@ def bev_ap(frames: List[Frame], iou_thr: float = 0.5) -> dict:
 
 class Evaluator:
     def __init__(self, model, dataset, *, score_thr: float = 0.05, batch_size: int = 4,
-                 device: str = None, num_workers: int = 0, loader_spawn: bool = False):
+                 device: str = None, num_workers: int = 0, loader_spawn: bool = False,
+                 seq_names=None):
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
         self.model = model.to(self.device)  # otherwise predict() runs the CNN on CPU
         self.dataset = dataset
@@ -77,23 +78,54 @@ class Evaluator:
         self.batch_size = batch_size
         self.num_workers = num_workers      # frame decode dominates wall time at 0 workers
         self.loader_spawn = loader_spawn    # spawn for fork-unsafe cv2 builds (cluster module)
+        self.seq_names = seq_names          # clip index -> sequence name, for dump_csv only
 
     @torch.no_grad()
-    def _frames(self) -> List[Frame]:
+    def _frames(self, with_meta: bool = False):
         self.model.eval()
         kwargs = {}
         if self.num_workers > 0 and self.loader_spawn:
             kwargs = dict(multiprocessing_context="spawn")
         loader = DataLoader(self.dataset, batch_size=self.batch_size, collate_fn=collate,
                             num_workers=self.num_workers, **kwargs)
-        frames = []
+        frames, meta = [], []
         for batch in loader:
             preds = self.model.predict(batch["image"], score_thr=self.score_thr)
             for bi, pred in enumerate(preds):
                 boxes, ignore = batch["boxes"][bi], batch["ignore"][bi]
                 frames.append((pred, boxes[~ignore], boxes[ignore]))
-        return frames
+                if with_meta:
+                    meta.append((batch["clip"][bi], batch["frame_id"][bi]))
+        return (frames, meta) if with_meta else frames
 
-    def evaluate(self, iou_thrs=(0.3, 0.5, 0.7)) -> dict:
-        frames = self._frames()
+    def evaluate(self, iou_thrs=(0.3, 0.5, 0.7), dump_csv: str = None) -> dict:
+        """AP at each IoU threshold. With `dump_csv`, the same forward pass also writes
+        every prediction to disk — tracking consumes those boxes, and re-running inference
+        just to get them back would cost another full pass over the split."""
+        if dump_csv is None:
+            return {iou_thr: bev_ap(self._frames(), iou_thr) for iou_thr in iou_thrs}
+        frames, meta = self._frames(with_meta=True)
+        self._write_detections(dump_csv, frames, meta)
         return {iou_thr: bev_ap(frames, iou_thr) for iou_thr in iou_thrs}
+
+    def _write_detections(self, path: str, frames, meta) -> int:
+        """Predictions as a radar-frame CSV, one row per box.
+
+        Column NAMES follow the transfer stage's radar CSV (minus track_id/velocity,
+        which tracking adds), but note one difference that silently corrupts headings if
+        assumed away: `yaw` here is STANDARD CCW, straight off `Boxes`, whereas the
+        transfer CSV stores the negated boreas (phi_ol) convention and `CsvRadarLabeler`
+        flips it on read. Readers of this file must NOT apply that flip."""
+        import os
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        n = 0
+        with open(path, "w") as f:
+            f.write("seq,frame,x,y,z,l,w,h,yaw,score\n")
+            for (pred, _, _), (clip_idx, frame_id) in zip(frames, meta):
+                seq = self.seq_names[clip_idx] if self.seq_names else str(clip_idx)
+                for i in range(len(pred)):
+                    x, y, z, l, w, h, yaw = pred.boxes[i]
+                    f.write(f"{seq},{frame_id},{x!r},{y!r},{z!r},{l!r},{w!r},{h!r},"
+                            f"{yaw!r},{float(pred.scores[i])!r}\n")
+                    n += 1
+        return n

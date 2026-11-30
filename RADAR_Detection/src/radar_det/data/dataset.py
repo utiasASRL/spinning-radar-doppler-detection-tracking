@@ -50,10 +50,14 @@ class RadarDetDataset(Dataset):
     MCTrack labels; without them no pairs are produced and the flow loss simply has nothing to
     match (it is masked to supervised pixels)."""
 
-    def __init__(self, clips: List[Tuple[RadarClip, RadarLabeler]], n_frames: int = 1, tau: int = 1):
+    def __init__(self, clips: List[Tuple[RadarClip, RadarLabeler]], n_frames: int = 1, tau: int = 1,
+                 per_frame_boxes: bool = False):
         self.clips = clips
         self.n_frames = int(n_frames)
         self.tau = int(tau)
+        # per_frame_boxes: also return boxes/ignore for EVERY frame of the stack (SIRA
+        # supervises detection at all T frames and pairs objects across frames by track id).
+        self.per_frame_boxes = bool(per_frame_boxes)
         # per-clip frame order, so a sample can walk back tau steps within its own clip
         self._order = [list(clip.frame_ids()) for clip, _ in clips]
         self._pos = [{fid: i for i, fid in enumerate(order)} for order in self._order]
@@ -106,6 +110,10 @@ class RadarDetDataset(Dataset):
         sample["image"] = torch.from_numpy(stack)
         sample["flow_pairs"] = torch.from_numpy(
             self._flow_pairs(clip, labeler, frame_id, ids[-1 - 1] if len(ids) > 1 else frame_id, boxes))
+        if self.per_frame_boxes:
+            per = [labeler.boxes_for_radar(fid) for fid in ids]               # [(Boxes, ignore)]
+            sample["boxes_t"] = [b for b, _ in per]
+            sample["ignore_t"] = [ig for _, ig in per]
         return sample
 
 
@@ -119,4 +127,7 @@ def collate(batch: List[dict]) -> dict:
     }
     if "flow_pairs" in batch[0]:                                       # multi-frame only; ragged
         out["flow_pairs"] = [sample["flow_pairs"] for sample in batch]
+    if "boxes_t" in batch[0]:                                          # per-frame targets (SIRA)
+        out["boxes_t"] = [sample["boxes_t"] for sample in batch]
+        out["ignore_t"] = [sample["ignore_t"] for sample in batch]
     return out

@@ -224,7 +224,7 @@ class TransferVideo:
 def run_transfer_video(root: str, seq: str, radar_csv: str, src_csv: str, out: str,
                        range_m: float = 75.2, size: int = 1024, fps: int = 4,
                        n_even: int = 2, n_dense: int = 2, n_fast: int = 2,
-                       seg_len: int = 40, dpi: int = 150) -> str:
+                       seg_len: int = 40, dpi: int = 150, full: bool = False) -> str:
     grid = BevGrid(range_m=range_m, size=size)
     clip = RadarClip(root, seq, grid)
     lidar = BoreasData(root, seq)
@@ -232,11 +232,19 @@ def run_transfer_video(root: str, seq: str, radar_csv: str, src_csv: str, out: s
     lidar_labels = _read_csv(src_csv)
 
     fids = [f for f in clip.frame_ids() if f in radar_labels]   # labelled frames only
-    counts = [len(radar_labels[f]) for f in fids]
-    speed = [float(np.hypot(*clip.ego_velocity(f))) for f in fids]
-    picked = pick_segments(fids, counts, speed, n_even, n_dense, n_fast, seg_len)
-    print(f"[transfer_video] {len(picked)}/{len(fids)} radar frames "
-          f"({n_even} even + {n_dense} dense + {n_fast} fast x {seg_len})", flush=True)
+    if full:
+        # every frame of the labelled span, box-less ones included (they are absent
+        # from the CSV): the mp4 is the continuous route. Only the few scans outside
+        # the lidar clip (never labelled) stay excluded.
+        lo, hi = int(fids[0]), int(fids[-1])
+        picked = [f for f in clip.frame_ids() if lo <= int(f) <= hi]
+        print(f"[transfer_video] full route: {len(picked)} radar frames", flush=True)
+    else:
+        counts = [len(radar_labels[f]) for f in fids]
+        speed = [float(np.hypot(*clip.ego_velocity(f))) for f in fids]
+        picked = pick_segments(fids, counts, speed, n_even, n_dense, n_fast, seg_len)
+        print(f"[transfer_video] {len(picked)}/{len(fids)} radar frames "
+              f"({n_even} even + {n_dense} dense + {n_fast} fast x {seg_len})", flush=True)
 
     video = TransferVideo(clip, lidar, grid, radar_labels, lidar_labels, fps=fps, dpi=dpi)
     path = video.build(picked, out)
