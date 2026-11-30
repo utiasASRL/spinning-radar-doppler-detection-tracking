@@ -135,3 +135,15 @@ def test_config_builds_its_detector(name):
     cfg.model.pretrained = False  # avoid a weight download in the unit test
     model = build_detector(cfg.model, grid)
     assert isinstance(model, Detector)
+
+
+def test_readme_names_only_files_that_exist():
+    import re
+    text = (RADAR / "README.md").read_text()
+    names = {m for m in re.findall(r"[\w./-]+\.(?:yaml|py|sh|md)\b", text)
+             if not m.startswith("_")}                         # "_s43.yaml" is a suffix, not a file
+    have = {p.name for p in RADAR.rglob("*") if p.is_file()} | {p.name for p in (RADAR.parent / "LIDAR_Groundtruth").rglob("README.md")}
+    missing = sorted(n for n in names if Path(n).name not in have)
+    assert missing == [], missing
+    for mod in re.findall(r"python -m (radar_det\.[\w.]+)", text):
+        assert (RADAR / "src" / Path(*mod.split("."))).with_suffix(".py").is_file(), mod

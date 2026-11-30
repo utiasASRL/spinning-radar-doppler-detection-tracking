@@ -23,7 +23,7 @@ from ..util.doppler import (pair0, pair_velocity_validity, midpoint_azimuths, re
 
 _TS_MAX = 9_999_999_999_999_999
 
-# ego-velocity sidecar CSV (cluster/export_velocity.py): one row per radar frame,
+# ego-velocity sidecar CSV: one row per radar frame,
 # the applanix knots RadarClip._velocity_knots reads locally — world (ENU) velocity
 # and R_world_radar (row-major), so pose-free stagings can run remove_doppler.
 VELOCITY_CSV_HEADER = ["frame", "vx", "vy", "vz",
@@ -260,7 +260,7 @@ class PngRadarClip(RadarClip):
     `ego_velocity()` and hence doppler_ego_remove are unavailable — plain doppler
     channels (velocity/validity from the CSV) work. `remove_doppler` works when a
     `velocity_csv` sidecar is given: the per-frame ego-velocity knots a full
-    RadarClip would read from applanix (cluster/export_velocity.py writes them)."""
+    RadarClip would read from applanix (columns: VELOCITY_CSV_HEADER)."""
 
     def __init__(self, root: str, seq_id: str, grid: BevGrid, remove_offset: bool = True,
                  doppler_csv: str = None, doppler_mode: str = "vel_val",
@@ -271,7 +271,7 @@ class PngRadarClip(RadarClip):
                              f"got {remove_doppler_velocity!r}")
         if remove_doppler and remove_doppler_velocity == "gt" and not velocity_csv:
             raise ValueError("remove_doppler with velocity 'gt' on PngRadarClip needs a "
-                             "velocity_csv sidecar (cluster/export_velocity.py) — png-only "
+                             "velocity_csv sidecar (columns: VELOCITY_CSV_HEADER) — png-only "
                              "stagings have no applanix; or use remove_doppler_velocity: doppler")
         pngs = sorted((Path(root) / seq_id / "radar").glob("*.png"))
         if not pngs:
