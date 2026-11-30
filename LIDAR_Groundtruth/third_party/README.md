@@ -1,14 +1,14 @@
 # Third-party code and model files
 
-The labelling pipeline calls four external repos. Three are git submodules of this
-repo; none of their code is copied here.
+The labelling pipeline calls four external repos. All four are git submodules of
+this repo; none of their code is copied here.
 
 | Folder | Role | Conda env | Source | Changes |
 |---|---|---|---|---|
 | `MS3D` | detection (OpenPCDet `pcdet`), KBF fusion, tracking, temporal refinement | `ms3d` | our fork [Epic-Eric/MS3D](https://github.com/Epic-Eric/MS3D) of [darrenjkt/MS3D](https://github.com/darrenjkt/MS3D) | one commit on top of upstream `ffed761` |
 | `MCTrack` | offline post-fusion tracker (track ids, velocity) | `mctrack` | our fork [Epic-Eric/MCTrack](https://github.com/Epic-Eric/MCTrack) of [megvii-research/MCTrack](https://github.com/megvii-research/MCTrack) | one commit on top of upstream `a648ee2` |
 | `pyboreas` | Boreas data loading, box geometry, 3D mAP | `ms3d` | [utiasASRL/pyboreas](https://github.com/utiasASRL/pyboreas) | none (upstream `ae3b549`) |
-| `ct_track` | continuous-time trajectory refinement | `ms3d` | utiasASRL/ct_track, **private, not a submodule** | see [ct_track](#ct_track) |
+| `ct_track` | continuous-time trajectory refinement | `ms3d` | [utiasASRL/ct_track](https://github.com/utiasASRL/ct_track) | none (upstream `b0b186b`) |
 
 The exact commit of each submodule is whatever this repo pins: `git submodule status`.
 
@@ -32,7 +32,7 @@ beyond its requirements.
 cd LIDAR_Groundtruth/third_party/MS3D && python setup.py develop      # builds the pcdet CUDA ops
 cd tracker && pip install -e . && cd ../../../..
 pip install -e LIDAR_Groundtruth/third_party/pyboreas
-pip install -e LIDAR_Groundtruth/third_party/ct_track                 # once you have it, see below
+pip install -e LIDAR_Groundtruth/third_party/ct_track
 pip install -e LIDAR_Groundtruth/src
 
 # mctrack env
@@ -119,23 +119,8 @@ Change these when the sensor, vehicle or machine differs from ours.
 | Data and output paths | `data.root`, `dataset.workdir`, `fusion.save_dir`, `export.dir`, `transfer.dir` in our configs; `DATA_PATH` in `configs/finetune/*_dataset.yaml` | under `/raid/exi/...` | Absolute paths on our machine. |
 | Interpreters | `ms3d.python`, `mctrack.python`, `export.python`, `transfer.video_python` | `/home/exi/miniconda3/envs/<env>/bin/python` | One per conda env. |
 | `detect.gpus` | `configs/*/*_ms3d.yaml` | `[0, 1, 3]` | GPU ids used for the detection sweep. |
+| Refinement score cutoffs | `ct_track/src/ct_track/config/mctrack.yaml` (`min_load_score`) and `optimization.yaml` (`refine_score.min_refined_score`) | 0.5 and 0.8 | Boxes at or above the first enter the trajectory fit; tracks below the second are dropped after it. These are ct_track's own defaults at the pinned commit. |
 
 `DATA_PATH ../data/boreas` in the MS3D dataset config is only a placeholder: the
 pipeline passes the real path for each sequence on the command line and symlinks the
 dataset into `MS3D/data/<sequence>`.
-
-## ct_track
-
-ct_track is developed in a private repository of the UTIAS Autonomous Space Robotics
-Lab, so it cannot be a submodule of a public repo. If you have access, clone it to
-`LIDAR_Groundtruth/third_party/ct_track`. The pipeline was run with its `main` at
-`a117655` plus one local change that is not upstream:
-
-```yaml
-# src/ct_track/config/mctrack.yaml
-min_load_score: 0.5      # upstream: 0.8
-```
-
-Together with `refine_score.min_refined_score: 0.8` in `optimization.yaml` these are
-the two score thresholds described in the main README. Without ct_track the pipeline
-runs up to and including the `mctrack` stage.

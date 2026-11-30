@@ -27,11 +27,11 @@ LG = ROOT / "LIDAR_Groundtruth"
 TP = LG / "third_party"
 PROD_CFGS = sorted((LG / "configs").glob("z*/z*_ms3d.yaml"))
 
-CT_TRACK = "LIDAR_Groundtruth/third_party/ct_track"   # private upstream: a plain clone, not a submodule
 SUBMODULES = {                                   # path -> url
     "LIDAR_Groundtruth/third_party/MS3D": "https://github.com/Epic-Eric/MS3D.git",
     "LIDAR_Groundtruth/third_party/MCTrack": "https://github.com/Epic-Eric/MCTrack.git",
     "LIDAR_Groundtruth/third_party/pyboreas": "https://github.com/utiasASRL/pyboreas.git",
+    "LIDAR_Groundtruth/third_party/ct_track": "https://github.com/utiasASRL/ct_track.git",
 }
 
 
@@ -274,12 +274,10 @@ def test_gitmodules_declares_the_vendored_repos():
 
 
 def test_config_default_roots_are_submodules():
-    assert {MS3DCfg().root, MCTrackCfg().root} <= set(SUBMODULES)
-    assert ExportCfg().ct_track_root == CT_TRACK
+    assert {MS3DCfg().root, MCTrackCfg().root, ExportCfg().ct_track_root} <= set(SUBMODULES)
     for path in PROD_CFGS:
         cfg = PipelineCfg.all_from_yaml(str(path))[0]
-        assert {cfg.ms3d.root, cfg.mctrack.root} <= set(SUBMODULES)
-        assert cfg.export.ct_track_root == CT_TRACK
+        assert {cfg.ms3d.root, cfg.mctrack.root, cfg.export.ct_track_root} <= set(SUBMODULES)
 
 
 @pytest.mark.skipif(not (ROOT / ".git").exists(), reason="not a git checkout")
@@ -422,8 +420,8 @@ def test_mctrack_filtering_handles_a_leading_gap():
 # ---- ct_track / pyboreas ----------------------------------------------------
 @needs("ct_track")
 def test_ct_track_thresholds_are_the_ones_the_pipeline_documents():
-    """min_load_score 0.5 is a local change (upstream main has 0.8); a fresh clone
-    of upstream would silently label with different thresholds."""
+    """The pipeline's two score cutoffs live in ct_track's own config; a different
+    pin (min_load_score was 0.8 before b0b186b) would silently change the labels."""
     cfg = TP / "ct_track/src/ct_track/config"
     assert yaml.safe_load(open(cfg / "mctrack.yaml"))["min_load_score"] == 0.5
     assert yaml.safe_load(open(cfg / "optimization.yaml"))["refine_score"]["min_refined_score"] == 0.8
