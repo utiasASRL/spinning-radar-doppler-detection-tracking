@@ -1,9 +1,10 @@
-# SIRA-34 (4 frames), train good weather. Paper Table 5 recipe.
-# Targets (Tables 1/6): mAP@0.3/0.5/0.7 = 68.68 / 58.11 / 22.81 (mean of 10 seeds).
+# SIRA-34 with four input frames, trained on the RADIATE good + bad weather split (seed 0).
+# Hyperparameters from Table 5 of the SIRA paper (arXiv:2411.02220).
+# Published result: mAP@0.3/0.5/0.7 = 66.14 / 53.79 / 19.85.
 variant: sira
 depth: 34
 root: /raid/dli/radiate
-train_split: bad_only   # official 12-folder g+b split (9760 frames) — papers train on THIS, not good∪bad
+train_split: bad_only   # the 12 folders tagged train_good_and_bad_weather (9760 frames)
 tau: 1
 
 batch_size: 16

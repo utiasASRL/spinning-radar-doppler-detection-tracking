@@ -2,15 +2,15 @@
 
 Reconstructed from:
 - SIRA paper: *SIRA: Scalable Inter-frame Relation and Association for Radar Perception*
-  (arXiv:2411.02220, MERL). PDF at `_refs/sira_2411.02220.pdf`.
+  (arXiv:2411.02220, MERL), https://arxiv.org/abs/2411.02220.
 - TempoRadar paper: *Exploiting Temporal Relations on Radar Perception for Autonomous
-  Driving* (arXiv:2204.01184, CVPR 2022) — SIRA's base detector. `_refs/temporadar_*.pdf`.
+  Driving* (arXiv:2204.01184, CVPR 2022), https://arxiv.org/abs/2204.01184 — SIRA's base detector.
 - RaFD reproduction (`../RaFD/`) — shared RADIATE loader, geometry, rotated-mAP evaluator.
 
 Neither SIRA nor TempoRadar released code. We reuse the RaFD repro's data pipeline +
 evaluator (cross-validated to ±0.3 mAP) and reimplement the model + tracker from the papers.
 
-## Dataset (RADIATE) @ /raid/dli/radiate
+## Dataset (RADIATE)
 Identical conventions to `../RaFD/SPEC.md` (single "vehicle" class, native-res 256×256
 center crop at pixels 448:704, radar at (128,128), SDK rotation sign, splits
 good=31 / good+bad=+12 / test=17 folders, 22383/9749/11305 ref frame counts).

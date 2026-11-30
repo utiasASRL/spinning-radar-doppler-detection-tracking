@@ -5,7 +5,7 @@ Sibling of `../RaFD`, same conda env (`rafd`, torch 2.4.1 cu121) + `pip install 
 `rafd.data.geometry` (box conventions), `rafd.data.split`, `rafd.eval.rotated_map`
 (the cross-validated detection evaluator — identical protocol keeps SIRA/RaFD numbers
 comparable), `rafd.models.gaussian`, `rafd.models.centernet.focal_loss/_nms`.
-Runs → `/raid/exi/sira/runs/<name>` (outputs only, per repo policy); nohup logs → `logs/`.
+Run outputs go to the `out_dir` of each config.
 
 ## Data — `sira/data.py: RadiateSeq`
 Like `rafd.data.radiate.RadiateDetection` but returns, per sample:

@@ -1,8 +1,9 @@
-# Paper-faithful RaFD cost-volume: matches arXiv:2509.16261 stated architecture as closely as possible.
-# Diffs from current reimpl -> paper: n_layers 3->2, n_heads 8->1, flow_cost_res 24->64,
-# flow_cross_layers 1->2, flow weight 0.2->1.0, flow loss smooth_l1->l1, batch 12->8.
-# Paper-silent items kept as current reimpl (2theta orientation, K=100, n_points=4, cosine, pretrained).
-# Same train/eval procedure as the current reimpl.
+# RaFD with four input frames, trained on the RADIATE good-weather split, seed 2.
+# Identical to rafd_paper_4f_temp.yaml apart from the seed and output folder.
+# Settings stated in the RaFD paper (arXiv:2509.16261): n_layers 2, n_heads 1,
+# flow_cost_res 64, flow_cross_layers 2, unit-weight L1 flow loss, batch size 8.
+# Not stated in the paper, our choices: 2-theta orientation encoding, K=100,
+# n_points=4, cosine schedule, ImageNet-pretrained backbone.
 model: rafd
 root: /raid/dli/radiate
 train_split: good_weather

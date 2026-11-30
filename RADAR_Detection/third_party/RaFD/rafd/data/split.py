@@ -25,10 +25,9 @@ def list_folders(root, which):
             if s in (GOOD, BAD):
                 out.append(name)
         elif which == "bad_only":
-            # DEBUG split, not part of the benchmark: the 12 `train_good_and_bad_weather` folders
-            # ALONE (9760 frames, itself a mix of 6 clear + 6 adverse). Used to test whether the
-            # published "good+bad" column was trained on this set instead of good ∪ bad, which
-            # would explain why every published method scores lower there than on good weather.
+            # The 12 `train_good_and_bad_weather` folders alone (9760 frames, a mix of 6 clear
+            # and 6 adverse scenes), without the good-weather folders. `good_and_bad_weather`
+            # above is the union of both sets.
             if s == BAD:
                 out.append(name)
         else:

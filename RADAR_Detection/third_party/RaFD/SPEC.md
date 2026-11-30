@@ -9,7 +9,7 @@ Reconstructed from:
 RaFD's own code is NOT released. TempoRadar/SIRA code is NOT released. We reuse the
 RADIATE SDK's split + box-parsing convention and reimplement the model + evaluator.
 
-## Dataset (RADIATE) @ /raid/dli/radiate
+## Dataset (RADIATE)
 - 61 scene folders, each with `meta.json` carrying `set` ∈
   {train_good_weather (31), train_good_and_bad_weather (12), test (17)}.
 - Sensor used: `Navtech_Cartesian/*.png`, 1152×1152×3 uint8, 3 channels identical
