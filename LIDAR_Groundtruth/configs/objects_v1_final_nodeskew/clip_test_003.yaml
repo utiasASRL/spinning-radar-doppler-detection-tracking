@@ -1,0 +1,113 @@
+# ============================================================================
+# objects_v1_final_nodeskew — ABLATION of objects_v1_final: the identical locked
+# production pipeline with `data.deskew: false`, i.e. run on the RAW (motion-
+# distorted) sweeps. boreas-objects-v1 was annotated on the raw sweeps (and its
+# lidar timestamps sit at the END of each sweep, so deskewing moves the points
+# ~0.3 m relative to the GT boxes at driving speed); the v3_rot45 heads were also
+# fine-tuned on raw sweeps. This run measures the pipeline's label quality in the
+# annotators' own frame; the deskew-on run is the production configuration.
+# Everything else is byte-identical to objects_v1_final/<clip>.yaml.
+# ============================================================================
+name: objv1_final_nodeskew_clip_test_003
+
+data:
+  root: /raid/exi/
+  sequence: boreas-objects-v1
+  frame_range: [13137, 13331]              # lidar idx slice: clip clip_test_003 (96 GT frames) + 3 lead-in frames
+  rotate_deg: 42.5                       # matches inference + v4 FT training
+  ego_rect: [-1.37, 0.63, -0.64, 3.62]
+  ego_strip_neg_only: true
+  deskew: false                          # ABLATION: raw sweeps (production = true)
+
+ms3d:
+  root: LIDAR_Groundtruth/third_party/MS3D
+  python: /home/exi/miniconda3/envs/ms3d/bin/python
+
+mctrack:                                 # offline post-fusion re-tracking (track_ids + velocity)
+  root: LIDAR_Groundtruth/third_party/MCTrack
+  python: /home/exi/miniconda3/envs/mctrack/bin/python   # dedicated env (bare `python` lacks numpy)
+  config: LIDAR_Groundtruth/configs/zfull/zfull_mctrack.yaml
+  conf_th: 0.7                           # cls +1 at/above this track score, -1 below
+
+dataset:
+  workdir: /raid/exi/boreas-objects-v1/eval/final_pipeline_2026-09-11_nodeskew/clip_test_003/ms3d
+  seq_name: objv1_final_nodeskew_clip_test_003           # also namespaces the MS3D data symlink + eval tags
+
+detect:
+  gpus: [0, 1, 3]                        # GPU 2 is broken
+  sweeps: [1, 2, 4]
+  tta:
+    - {val: 0, tag: notta}
+    - {val: 3, tag: rwf_rwr}
+  batch_size: 2                          # measured: 8 is SLOWER than 2 on a V100 for this head
+  workers: 2
+  heads:
+    # --- the 2 PROVEN v3_rot45 re-FT Waymo PV-RCNN++ heads (gtft_v3_rot45, ep10) ---
+    - name: sf_gtft_anchor
+      cfg:  model_zoo/waymo_pretrained/cfgs/waymo_pv_rcnn_plusplus_resnet_anchorhead_4f_xyzt_allcls.yaml
+      ckpt: output/target_custom/boreas_gtft_v3_rot45_pv_rcnn_plusplus_anchorhead_4f/gtft_v3_rot45/ckpt/checkpoint_epoch_10.pth
+      extra_tag: gtft_v3_rot45
+    - name: sf_gtft_center
+      cfg:  model_zoo/waymo_pretrained/cfgs/waymo_pv_rcnn_plusplus_resnet_centerhead_4f_xyzt_allcls.yaml
+      ckpt: output/target_custom/boreas_gtft_v3_rot45_pv_rcnn_plusplus_centerhead_4f/gtft_v3_rot45/ckpt/checkpoint_epoch_10.pth
+      extra_tag: gtft_v3_rot45
+
+fusion:
+  save_dir: /raid/exi/boreas-objects-v1/eval/final_pipeline_2026-09-11_nodeskew/clip_test_003/ms3d/ps
+  shift_coor: 2.05
+  PS_SCORE_TH:
+    POS_TH: [0.8, 0.7, 0.5]
+    NEG_TH: [0.3, 0.3, 0.3]
+  ENSEMBLE_KBF:
+    DISCARD: [3, 2, 1]                    # scaled ~1/3 from [8,4,2] for 12 (vs 36) views
+    RADIUS:  [0.5, 0.3, 0.2]
+    NMS:     [0.01, 0.3, 0.1]
+  TRACKING:
+    VEH_ALL:
+      RUNNING:    {SCORE_TH: 0.7, MAX_AGE_SINCE_UPDATE: 3, MIN_HITS_TO_BIRTH: 1, ASSO: giou,   ASSO_TH: 1.0}
+      REDUNDANCY: {SCORE_TH: 0.3, MAX_REDUNDANCY_AGE: 4, ASSO_TH: 0.0}
+    VEH_STATIC:
+      RUNNING:    {SCORE_TH: 0.5, MAX_AGE_SINCE_UPDATE: 2, MIN_HITS_TO_BIRTH: 2, ASSO: iou_2d, ASSO_TH: 0.5}
+      REDUNDANCY: {SCORE_TH: 0.1, MAX_REDUNDANCY_AGE: 3, ASSO_TH: 0.5}
+    PEDESTRIAN:
+      RUNNING:    {SCORE_TH: 0.3, MAX_AGE_SINCE_UPDATE: 2, MIN_HITS_TO_BIRTH: 2, ASSO: giou,   ASSO_TH: 0.8}
+      REDUNDANCY: {SCORE_TH: 0.1, MAX_REDUNDANCY_AGE: 3, ASSO_TH: 0.2}
+  TEMPORAL_REFINEMENT:
+    TRACK_FILTERING:
+      MIN_NUM_STATIC_VEH_TRACKS: 10
+      MIN_NUM_PED_TRACKS: 10
+      MIN_DETS_ABOVE_POS_TH_FOR_TRACKS_VEH_ALL: 5
+      MIN_DETS_ABOVE_POS_TH_FOR_TRACKS_VEH_STATIC: 6
+      MIN_DETS_ABOVE_POS_TH_FOR_TRACKS_PED: 2
+      USE_STATIC_PED_TRACKS: false
+    ROLLING_KBF:
+      MIN_STATIC_SCORE: 0.8
+      ROLLING_KDE_WINDOW: 15
+    PROPAGATE_BOXES:
+      MIN_STATIC_TRACKS: 10
+      N_EXTRA_FRAMES: 10
+      DEGRADE_FACTOR: 0.99
+      MIN_SCORE_CLIP: 0.3
+
+render:                                  # rotated-frame debug video (`render` / `render_mctrack`), not run by run.sh
+  out: /raid/exi/boreas-objects-v1/eval/final_pipeline_2026-09-11_nodeskew/clip_test_003/objv1_final_nodeskew_clip_test_003_rotframe.mp4
+  fps: 10
+  score_thr: 0.8
+  bev_lim: 80.0
+  panels: [camera, bev]
+  front_color: [0, 255, 255]
+  show_score: true
+
+export:                                  # stage 5 — see util/export.py
+  dir: /raid/exi/boreas-objects-v1/eval/final_pipeline_2026-09-11_nodeskew/clip_test_003/tracks
+  ct_track_root: LIDAR_Groundtruth/third_party/ct_track
+  python: /home/exi/miniconda3/envs/ms3d/bin/python      # env with ct_track + pysteam
+  merge_tracks: true
+  max_threads: 10
+  crop_range_m: 75.2                     # detector POINT_CLOUD_RANGE half-width (CT_TRACK only)
+  video: null                            # no video: this run exists to be scored, not watched
+
+eval:
+  classes: [Car]
+  tracking: true
+  track_min_score: 0.5

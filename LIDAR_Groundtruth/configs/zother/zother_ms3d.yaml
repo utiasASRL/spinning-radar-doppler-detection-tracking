@@ -1,0 +1,184 @@
+# ============================================================================
+# zother — the SAME locked pipeline as the zfull 28-route run, applied to the
+# remaining 31 Boreas-RT routes in /raid/exi/z_other_boreas
+# (industrial / forest / farm / freeway / tunnel).
+#
+# boreas-2025-08-13-07-54 is deliberately absent: it ships radar only (0 lidar
+# frames), and detection runs on lidar, so the pipeline cannot label it.
+#
+# Everything below the `sequences:` list is VERBATIM from skyway_ft_waymo_only.yaml
+# (the 2 proven v3_rot45 re-FT Waymo heads, 12 views, DISCARD [3,2,1], +42.5deg
+# vehicle-align, deskew on) except for:
+#   * paths, which are per-sequence via the {region}/{sequence} tokens,
+#   * detect.gpus [0,1,3]   (GPU 2 is broken),
+#   * mctrack.conf_th 0.8   (aligned with ct_track min_refined_score; cosmetic only —
+#                            cls +1 "confident"; its ct_track counterpart is
+#                            min_score in third_party/ct_track/config/mctrack.yaml,
+#                            also 0.7),
+#   * an `export:` block     (stage 5: lidar-frame CSV -> ct_track -> txt -> mp4).
+#
+# Each sequence's outputs live under its own read-write outputs/ folder:
+#   outputs/ms3d/            MS3D CustomDataset (lidar/*.npy, ImageSets) + ps/
+#   outputs/ms3d/ps/         final_ps_dict.pkl, final_ps_dict_mctrack.pkl
+#   outputs/tracks/          *_mctrack.csv, *_mctrack_lidarframe.csv, ct_track/, labels/
+#   outputs/<seq>_lidarframe.mp4
+#
+# Run (each command loops over every sequence; --sequence <name> picks one):
+#   python -m lidar_gt.cli ms3d     --config LIDAR_Groundtruth/configs/zother/zother_ms3d.yaml
+#   python -m lidar_gt.cli mctrack  --config LIDAR_Groundtruth/configs/zother/zother_ms3d.yaml
+#   python -m lidar_gt.cli ct_track --config LIDAR_Groundtruth/configs/zother/zother_ms3d.yaml
+# ============================================================================
+sequences:
+  - industrial/boreas-2024-12-05-14-12
+  - industrial/boreas-2024-12-23-16-27
+  - industrial/boreas-2024-12-23-16-44
+  - industrial/boreas-2024-12-23-17-01
+  - industrial/boreas-2024-12-23-17-18
+  - forest/boreas-2025-07-18-10-33
+  - forest/boreas-2025-07-18-11-00
+  - forest/boreas-2025-07-18-11-25
+  - forest/boreas-2025-07-18-11-53
+  - farm/boreas-2025-07-18-14-55
+  - farm/boreas-2025-07-18-15-12
+  - farm/boreas-2025-07-18-15-30
+  - farm/boreas-2025-07-18-15-48
+  - farm/boreas-2025-07-18-16-05
+  - farm/boreas-2025-08-13-09-01
+  - farm/boreas-2025-08-13-09-21
+  - farm/boreas-2025-08-13-09-46
+  - farm/boreas-2025-08-13-10-12
+  - farm/boreas-2025-08-13-10-36
+  - freeway/boreas-2025-07-18-16-24
+  - freeway/boreas-2025-08-13-11-52
+  - tunnel/boreas-2024-12-04-14-28
+  - tunnel/boreas-2024-12-04-14-34
+  - tunnel/boreas-2024-12-04-14-38
+  - tunnel/boreas-2024-12-04-14-44
+  - tunnel/boreas-2024-12-04-14-50
+  - tunnel/boreas-2024-12-04-14-59
+  - tunnel/boreas-2024-12-04-15-04
+  - tunnel/boreas-2024-12-04-15-10
+  - tunnel/boreas-2024-12-04-15-19
+  - tunnel/boreas-2024-12-04-15-24
+
+name: zother_{sequence}
+
+data:
+  root: /raid/exi/z_other_boreas/{region}/{sequence}   # holds the read-only symlink + outputs/
+  sequence: "{sequence}"
+  frame_range: null
+  rotate_deg: 42.5                       # matches inference + v4 FT training
+  ego_rect: [-1.37, 0.63, -0.64, 3.62]
+  ego_strip_neg_only: true
+
+ms3d:
+  root: LIDAR_Groundtruth/third_party/MS3D
+  python: /home/exi/miniconda3/envs/ms3d/bin/python
+
+mctrack:                                 # offline post-fusion re-tracking (track_ids + velocity)
+  root: LIDAR_Groundtruth/third_party/MCTrack
+  python: /home/exi/miniconda3/envs/mctrack/bin/python   # dedicated env (bare `python` lacks numpy)
+  config: LIDAR_Groundtruth/configs/zother/zother_mctrack.yaml
+  conf_th: 0.8                           # cls +1 at/above this track score, -1 below
+
+dataset:
+  workdir: /raid/exi/z_other_boreas/{region}/{sequence}/outputs/ms3d
+  seq_name: "{sequence}"                 # also namespaces the MS3D data symlink + eval tags
+
+detect:
+  gpus: [0, 1, 3]                        # GPU 2 is broken
+  sweeps: [1, 2, 4]
+  tta:
+    - {val: 0, tag: notta}
+    - {val: 3, tag: rwf_rwr}
+  batch_size: 2                          # measured: 8 is SLOWER than 2 on a V100 for this head
+  workers: 2
+  heads:
+    # --- the 2 PROVEN v3_rot45 re-FT Waymo PV-RCNN++ heads (gtft_v3_rot45, ep10) ---
+    - name: sf_gtft_anchor
+      cfg:  model_zoo/waymo_pretrained/cfgs/waymo_pv_rcnn_plusplus_resnet_anchorhead_4f_xyzt_allcls.yaml
+      ckpt: output/target_custom/boreas_gtft_v3_rot45_pv_rcnn_plusplus_anchorhead_4f/gtft_v3_rot45/ckpt/checkpoint_epoch_10.pth
+      extra_tag: gtft_v3_rot45
+    - name: sf_gtft_center
+      cfg:  model_zoo/waymo_pretrained/cfgs/waymo_pv_rcnn_plusplus_resnet_centerhead_4f_xyzt_allcls.yaml
+      ckpt: output/target_custom/boreas_gtft_v3_rot45_pv_rcnn_plusplus_centerhead_4f/gtft_v3_rot45/ckpt/checkpoint_epoch_10.pth
+      extra_tag: gtft_v3_rot45
+
+fusion:
+  save_dir: /raid/exi/z_other_boreas/{region}/{sequence}/outputs/ms3d/ps
+  shift_coor: 2.05
+  PS_SCORE_TH:
+    POS_TH: [0.8, 0.7, 0.5]
+    NEG_TH: [0.3, 0.3, 0.3]
+  ENSEMBLE_KBF:
+    DISCARD: [3, 2, 1]                    # scaled ~1/3 from [8,4,2] for 12 (vs 36) views
+    RADIUS:  [0.5, 0.3, 0.2]
+    NMS:     [0.01, 0.3, 0.1]
+  TRACKING:
+    VEH_ALL:
+      RUNNING:    {SCORE_TH: 0.7, MAX_AGE_SINCE_UPDATE: 3, MIN_HITS_TO_BIRTH: 1, ASSO: giou,   ASSO_TH: 1.0}
+      REDUNDANCY: {SCORE_TH: 0.3, MAX_REDUNDANCY_AGE: 4, ASSO_TH: 0.0}
+    VEH_STATIC:
+      RUNNING:    {SCORE_TH: 0.5, MAX_AGE_SINCE_UPDATE: 2, MIN_HITS_TO_BIRTH: 2, ASSO: iou_2d, ASSO_TH: 0.5}
+      REDUNDANCY: {SCORE_TH: 0.1, MAX_REDUNDANCY_AGE: 3, ASSO_TH: 0.5}
+    PEDESTRIAN:
+      RUNNING:    {SCORE_TH: 0.3, MAX_AGE_SINCE_UPDATE: 2, MIN_HITS_TO_BIRTH: 2, ASSO: giou,   ASSO_TH: 0.8}
+      REDUNDANCY: {SCORE_TH: 0.1, MAX_REDUNDANCY_AGE: 3, ASSO_TH: 0.2}
+  TEMPORAL_REFINEMENT:
+    TRACK_FILTERING:
+      MIN_NUM_STATIC_VEH_TRACKS: 10
+      MIN_NUM_PED_TRACKS: 10
+      MIN_DETS_ABOVE_POS_TH_FOR_TRACKS_VEH_ALL: 5
+      MIN_DETS_ABOVE_POS_TH_FOR_TRACKS_VEH_STATIC: 6
+      MIN_DETS_ABOVE_POS_TH_FOR_TRACKS_PED: 2
+      USE_STATIC_PED_TRACKS: false
+    ROLLING_KBF:
+      MIN_STATIC_SCORE: 0.8
+      ROLLING_KDE_WINDOW: 15
+    PROPAGATE_BOXES:
+      MIN_STATIC_TRACKS: 10
+      N_EXTRA_FRAMES: 10
+      DEGRADE_FACTOR: 0.99
+      MIN_SCORE_CLIP: 0.3
+
+render:                                  # rotated-frame debug video (`render` / `render_mctrack`)
+  out: /raid/exi/z_other_boreas/{region}/{sequence}/outputs/{sequence}_rotframe.mp4
+  fps: 10
+  score_thr: 0.8                          # matches ct_track's min_refined_score, the pipeline's
+                                          # final threshold. A no-op for the ct_track video (its
+                                          # CSV is already >=0.8), but it DOES bite the `render` /
+                                          # `render_mctrack` debug stages, whose final_ps/MCTrack
+                                          # labels reach down to ~0.5 — those now hide 0.5-0.8 boxes.
+  bev_lim: 80.0
+  panels: [camera, bev]
+  front_color: [0, 255, 255]
+  show_score: true
+
+export:                                  # stage 5 — see util/export.py
+  dir: /raid/exi/z_other_boreas/{region}/{sequence}/outputs/tracks
+  ct_track_root: LIDAR_Groundtruth/third_party/ct_track
+  python: /home/exi/miniconda3/envs/ms3d/bin/python      # env with ct_track + pysteam
+  merge_tracks: true
+  max_threads: 10
+  crop_range_m: 75.2                     # detector POINT_CLOUD_RANGE half-width: drop
+                                         # CT_TRACK boxes whose centre is outside this
+                                         # square in the rotate_deg frame. A label the
+                                         # detector cannot see from its own input is not
+                                         # learnable. CT_TRACK only, not intermediates.
+  video: /raid/exi/z_other_boreas/{region}/{sequence}/outputs/{sequence}_lidarframe.mp4
+  bev_dpi: 200
+  id_fontsize: 5
+  video_segments: 6                      # a full route is hours to render and almost all of it is
+  video_segment_frames: 100              # uneventful: sample 6x100 frames (3 evenly spaced across
+                                         # the route, 3 on the busiest windows) = ~1 min of video
+                                         # per route. Set video_segments: 0 to render everything.
+
+transfer:                                # stage 6 — see transfer.py: ct_track csv -> radar-frame labels
+  dir: /raid/exi/z_other_boreas/{region}/{sequence}/outputs/transfer
+  video: /raid/exi/z_other_boreas/{region}/{sequence}/outputs/{sequence}_radarframe.mp4
+  video_python: /home/exi/miniconda3/envs/radar/bin/python  # env with radar_det (transfer_video)
+
+eval:
+  classes: [Car]
+  tracking: true
+  track_min_score: 0.5
