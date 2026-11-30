@@ -3,6 +3,7 @@ __pycache__/
 .pytest_cache/
 *.pyc
 _debug/
+_archive/
 /third_party/refs/
 /third_party/*/logs/
 /third_party/SIRA/_refs/

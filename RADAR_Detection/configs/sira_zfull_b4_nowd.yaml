@@ -1,0 +1,87 @@
+name: sira_zfull_b4_nowd
+
+# SIRA on Boreas-RT (28 routes): radar power image only, no Doppler undistortion.
+# The baseline of the three preprocessing conditions:
+#   sira_zfull_b4_nowd             raw image  (this file)
+#   sira_zfull_b4_egodopp_gt       ego-Doppler removed, ground-truth ego velocity
+#   sira_zfull_b4_egodopp_est      ego-Doppler removed, radar-estimated ego velocity
+# The three differ only in data.remove_doppler and data.remove_doppler_velocity
+# (plus name, output folder and loader workers).
+# Same data, split and optimiser settings as the RaFD configs (rafd_zfull_b4_*).
+#
+# Data: ${RADAR_DATA_ROOT} holds one folder per route (radar scans) plus
+# labels/<seq>.csv, the radar-frame labels written by the labelling pipeline's
+# transfer stage (<seq>_radar.csv). ${RADAR_OUT_DIR} is the output root. Both are
+# read from the environment, so the same file runs locally and on a cluster.
+# Split: whole routes are held out, one validation and one test route per area
+# (regional / skyway / suburbs / urban).
+data:
+  root: ${RADAR_DATA_ROOT}
+  sequences:
+    # regional (6)
+    - {seq: boreas-2024-12-03-13-13, radar_csv: "${RADAR_DATA_ROOT}/labels/boreas-2024-12-03-13-13.csv"}
+    - {seq: boreas-2024-12-03-13-34, radar_csv: "${RADAR_DATA_ROOT}/labels/boreas-2024-12-03-13-34.csv"}
+    - {seq: boreas-2024-12-10-12-07, radar_csv: "${RADAR_DATA_ROOT}/labels/boreas-2024-12-10-12-07.csv"}
+    - {seq: boreas-2024-12-10-12-24, radar_csv: "${RADAR_DATA_ROOT}/labels/boreas-2024-12-10-12-24.csv"}
+    - {seq: boreas-2024-12-10-12-38, radar_csv: "${RADAR_DATA_ROOT}/labels/boreas-2024-12-10-12-38.csv"}
+    - {seq: boreas-2024-12-10-12-56, radar_csv: "${RADAR_DATA_ROOT}/labels/boreas-2024-12-10-12-56.csv"}
+    # skyway (5)
+    - {seq: boreas-2024-12-04-11-45, radar_csv: "${RADAR_DATA_ROOT}/labels/boreas-2024-12-04-11-45.csv"}
+    - {seq: boreas-2024-12-04-11-56, radar_csv: "${RADAR_DATA_ROOT}/labels/boreas-2024-12-04-11-56.csv"}
+    - {seq: boreas-2024-12-04-12-08, radar_csv: "${RADAR_DATA_ROOT}/labels/boreas-2024-12-04-12-08.csv"}
+    - {seq: boreas-2024-12-04-12-19, radar_csv: "${RADAR_DATA_ROOT}/labels/boreas-2024-12-04-12-19.csv"}
+    - {seq: boreas-2024-12-04-12-34, radar_csv: "${RADAR_DATA_ROOT}/labels/boreas-2024-12-04-12-34.csv"}
+    # suburbs (10)
+    - {seq: boreas-2024-12-03-12-54, radar_csv: "${RADAR_DATA_ROOT}/labels/boreas-2024-12-03-12-54.csv"}
+    - {seq: boreas-2024-12-05-14-25, radar_csv: "${RADAR_DATA_ROOT}/labels/boreas-2024-12-05-14-25.csv"}
+    - {seq: boreas-2025-01-08-10-59, radar_csv: "${RADAR_DATA_ROOT}/labels/boreas-2025-01-08-10-59.csv"}
+    - {seq: boreas-2025-01-08-11-22, radar_csv: "${RADAR_DATA_ROOT}/labels/boreas-2025-01-08-11-22.csv"}
+    - {seq: boreas-2025-01-08-12-28, radar_csv: "${RADAR_DATA_ROOT}/labels/boreas-2025-01-08-12-28.csv"}
+    - {seq: boreas-2025-02-15-16-58, radar_csv: "${RADAR_DATA_ROOT}/labels/boreas-2025-02-15-16-58.csv"}
+    - {seq: boreas-2025-02-15-17-19, radar_csv: "${RADAR_DATA_ROOT}/labels/boreas-2025-02-15-17-19.csv"}
+    - {seq: boreas-2025-02-21-14-51, radar_csv: "${RADAR_DATA_ROOT}/labels/boreas-2025-02-21-14-51.csv"}
+    - {seq: boreas-2025-02-22-11-32, radar_csv: "${RADAR_DATA_ROOT}/labels/boreas-2025-02-22-11-32.csv"}
+    - {seq: boreas-2025-02-22-12-26, radar_csv: "${RADAR_DATA_ROOT}/labels/boreas-2025-02-22-12-26.csv"}
+    # urban (7)
+    - {seq: boreas-2025-08-06-06-33, radar_csv: "${RADAR_DATA_ROOT}/labels/boreas-2025-08-06-06-33.csv"}
+    - {seq: boreas-2025-08-06-07-05, radar_csv: "${RADAR_DATA_ROOT}/labels/boreas-2025-08-06-07-05.csv"}
+    - {seq: boreas-2025-08-06-07-41, radar_csv: "${RADAR_DATA_ROOT}/labels/boreas-2025-08-06-07-41.csv"}
+    - {seq: boreas-2025-08-06-08-35, radar_csv: "${RADAR_DATA_ROOT}/labels/boreas-2025-08-06-08-35.csv"}
+    - {seq: boreas-2025-08-06-10-48, radar_csv: "${RADAR_DATA_ROOT}/labels/boreas-2025-08-06-10-48.csv"}
+    - {seq: boreas-2025-08-06-11-32, radar_csv: "${RADAR_DATA_ROOT}/labels/boreas-2025-08-06-11-32.csv"}
+    - {seq: boreas-2025-08-06-12-20, radar_csv: "${RADAR_DATA_ROOT}/labels/boreas-2025-08-06-12-20.csv"}
+  bev: {range_m: 75.2, size: 1024}
+  max_dt_us: 60000
+  split_routes:              # whole-route held-out split (one val + one test route per area)
+    val:  [boreas-2024-12-10-12-38, boreas-2024-12-04-12-19, boreas-2025-02-22-11-32, boreas-2025-08-06-11-32]
+    test: [boreas-2024-12-10-12-56, boreas-2024-12-04-12-34, boreas-2025-02-22-12-26, boreas-2025-08-06-12-20]
+
+model:
+  name: sira
+  depth: 34
+  n_frames: 4
+  U: 2
+  tau: 1
+  C: 64
+  K: 8
+  det_topk: 32
+  use_dest: true
+  pretrained: true           # ImageNet backbone, as for RaFD
+  score_thr: 0.3
+
+train:
+  seed: 42
+  lr: 0.0002
+  epochs: 10                 # cosine schedule over all epochs
+  batch_size: 4
+  num_workers: 28            # Doppler removal adds ~0.3 s of CPU per frame in the loader
+  loader_spawn: true         # spawn dataloader workers (fork segfaulted with the cluster's OpenCV build)
+  amp: true
+  final_video: false         # skip the end-of-training video (it needs lidar data and poses)
+  wandb_project: radar_sira  # optional Weights & Biases logging; a no-op when not logged in
+  out_dir: ${RADAR_OUT_DIR}/sira_zfull_b4_nowd
+
+eval:
+  score_thr: 0.05
+  iou_thrs: [0.3, 0.5, 0.7]
+  per_epoch_val_frames: 2000 # cap per-epoch val loss/AP cost (final report uses full splits)

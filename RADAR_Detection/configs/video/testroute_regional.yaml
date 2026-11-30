@@ -1,0 +1,35 @@
+name: video_test_regional
+
+# Two-panel infer video config for the regional TEST route (checkpoint via --ckpt).
+# Whole route as the "test" split so --frames windows index the full labelled fid list.
+data:
+  full_clip: true           # video needs radar poses + lidar sync (local data only)
+  root: /raid/exi/z_full_data/regional/boreas-2024-12-10-12-56
+  sequences:
+    - {seq: boreas-2024-12-10-12-56, radar_csv: "/raid/exi/z_full_data/regional/boreas-2024-12-10-12-56/outputs/transfer/boreas-2024-12-10-12-56_radar.csv"}
+  bev: {range_m: 75.2, size: 1024}
+  split: [0.0, 0.0, 1.0]
+
+model:
+  name: rafd
+  pretrained: false          # arch only; weights come from --ckpt
+  n_frames: 4
+  tau: 1
+  stride: 4
+  n_layers: 2
+  n_heads: 1
+  topk: 200
+  use_enhance: true
+  use_flow: true
+  flow_guided: true
+  flow_mode: costvol
+  flow_cost_res: 64
+  flow_cross_layers: 2
+  flow_temp: true
+  flow_loss_norm: l1
+  score_thr: 0.3
+  loss_weights: {hm: 1.0, score: 1.0, reg: 1.0, wh: 0.1, ori: 1.0, flow: 1.0}
+
+video:
+  fps: 10
+  score_thr: 0.3

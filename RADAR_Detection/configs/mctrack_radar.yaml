@@ -1,0 +1,124 @@
+# ============================================================================
+# MCTrack offline (GLOBAL) tracking config for radar detections.
+#
+# The lidar labelling config (LIDAR_Groundtruth/configs/zother/zother_mctrack.yaml)
+# with three values rescaled for the radar frame rate. The radar runs at 4 Hz, about
+# 0.416x the 10 Hz lidar rate (measured: 12,503 radar vs 30,069 lidar frames on
+# boreas-2025-08-06-12-20), so a lifetime expressed in frames would otherwise last
+# 2.4x longer in wall-clock time:
+#   FRAME_RATE           10 -> 4
+#   MAX_UNMATCH_LENGTH   16 -> 7   (1.6 s at 10 Hz -> 1.7 s at 4.16 Hz)
+#   PREDICT_BBOX_LENGTH  22 -> 9
+# Everything else is unchanged. MCTrack takes its time step from FRAME_RATE only.
+#
+# GLOBAL_TRACK_SCORE is a log-odds keep-floor (0.0 == p 0.50); INPUT_SCORE and
+# CONFIRMED_* are probabilities. Only the tracking-relevant keys are kept: the
+# lidar_gt runner builds frames directly and bypasses MCTrack's dataset/IO.
+# Numerics are inherited from MCTrack's kitti_offline.yaml (single sensor, car only).
+# ============================================================================
+DATASET: 'boreas'
+TRACKING_MODE: 'GLOBAL'        # offline: forward pass + global post-processing (interp + track-score filter)
+IS_RV_MATCHING: False          # LiDAR-only: no range-view/image second matching stage
+FRAME_RATE: 4                  # RADAR Hz. Measured median dt = 0.2499 s on all four test
+                               # routes. MCTrack IGNORES the per-frame `timestamp` in the
+                               # BaseVersion JSON: every KF uses dt = 1/FRAME_RATE and
+                               # velocity uses (frame_id step)/FRAME_RATE. Left at the
+                               # lidar's 10 this reports velocity 2.5x too fast.
+
+CATEGORY_LIST: ['car']
+CATEGORY_MAP_TO_NUMBER: {
+    "car": 0,
+}
+
+MATCHING:
+  BEV:
+    COST_STATE: {0: "Predict"}
+    COST_MODE: {0: "RO_GDIOU_3D"}
+    MATCHING_MODE: Hungarian
+  RV:
+    COST_STATE: {0: "Predict"}
+    COST_MODE: {0: "SDIOU_2D"}
+    MATCHING_MODE: Greedy
+
+THRESHOLD:
+  GLOBAL_TRACK_SCORE: 0.0      # logit; keep a track if its mean log-odds > 0.0 (~0.50 prob). Retains
+                               # the 0.5-0.8 unconfident tier (cls -1 in write-back); MS3D-style two-tier.
+  INPUT_SCORE:
+    ONLINE: {0: 0.435}
+    OFFLINE: {0: 0.365}        # offline admits weaker dets (0.3-0.8 band) for the global view to validate
+  COST_STATE_PREDICT_RATION: {0: 0.5}
+  NMS_THRE: {0: 0.08}
+  BEV:
+    COST_THRE: {0: 1.4}
+    WEIGHT_RO_GDIOU: {0: {"w1": 1.0, "w2": 1.0}}
+  RV:
+    COST_THRE: {0: -0.3}
+  TRAJECTORY_THRE:
+    CACHE_BBOX_LENGTH: {0: 1000}
+    PREDICT_BBOX_LENGTH: {0: 9}
+    MAX_UNMATCH_LENGTH: {0: 7}
+    CONFIRMED_TRACK_LENGTH: {0: 1}
+    DELET_OUT_VIEW_LENGTH: {0: 0}
+    CONFIRMED_DET_SCORE: {0: 0.7}
+    IS_FILTER_PREDICT_BOX: {0: 0}
+    CONFIRMED_MATCHED_SCORE: {0: 0.3}
+
+KALMAN_FILTER_POSE:
+  MOTION_MODE: {0: "CV"}
+  CV:
+    N: 4
+    M: 2
+    NOISE:
+      0:
+        P: [1, 1, 500, 500]
+        Q: [0.5, 0.5, 5, 5]
+        R: [0.02, 0.02]
+  CA:
+    N: 6
+    M: 2
+    NOISE:
+      0:
+        P: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+        Q: [2.0, 2.0, 1.0, 0.5, 1.0, 1.5]
+        R: [0.5, 0.5]
+  CTRA:
+    N: 6
+    M: 2
+    NOISE:
+      0:
+        P: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+        Q: [2.0, 2.0, 1.0, 0.5, 1.0, 1.5]
+        R: [0.5, 0.5]
+
+KALMAN_FILTER_SIZE:
+  MOTION_MODE: {0: "CV"}
+  CV:
+    N: 4
+    M: 2
+    NOISE:
+      0:
+        P: [1.0, 1.0, 10.0, 10.0]
+        Q: [0.5, 0.5, 5, 5]
+        R: [0.02, 0.02]
+
+KALMAN_FILTER_YAW:
+  MOTION_MODE: {0: "CV"}
+  CV:
+    N: 2
+    M: 2
+    NOISE:
+      0:
+        P: [0.1, 0.1]
+        Q: [0.1, 0.1]
+        R: [0.2, 5.0]
+
+KALMAN_FILTER_RVBOX:
+  MOTION_MODE: {0: "CV"}
+  CV:
+    N: 8
+    M: 4
+    NOISE:
+      0:
+        P: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+        Q: [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5]
+        R: [0.1, 0.1, 0.1, 0.1]

@@ -1,0 +1,74 @@
+name: rafd_zother3_egodopp_est
+
+# Evaluation only: RaFD on the three test routes outside the training areas
+# (freeway, industrial, tunnel), which together with the four in-area test routes
+# form the seven-route tracking set. All three routes are the test split; the model
+# and preprocessing match rafd_zfull_b4_egodopp_est, whose checkpoint it evaluates:
+#   python -m radar_det.cli eval --config configs/rafd_zother3_egodopp_est.yaml \
+#       --ckpt <checkpoint> --dump-csv <prefix>
+# Labels are the transfer-stage CSVs in each route's outputs/ folder.
+data:
+  root: ${RADAR_DATA_ROOT}
+  sequences:
+  - seq: boreas-2025-07-18-16-24
+    radar_csv: /raid/exi/z_other_boreas/freeway/boreas-2025-07-18-16-24/outputs/transfer/boreas-2025-07-18-16-24_radar.csv
+  - seq: boreas-2024-12-23-16-27
+    radar_csv: /raid/exi/z_other_boreas/industrial/boreas-2024-12-23-16-27/outputs/transfer/boreas-2024-12-23-16-27_radar.csv
+  - seq: boreas-2024-12-04-14-28
+    radar_csv: /raid/exi/z_other_boreas/tunnel/boreas-2024-12-04-14-28/outputs/transfer/boreas-2024-12-04-14-28_radar.csv
+  bev:
+    range_m: 75.2
+    size: 1024
+  max_dt_us: 60000
+  remove_doppler: true
+  remove_doppler_velocity: doppler
+  split_routes:
+    val: []
+    test:
+    - boreas-2025-07-18-16-24
+    - boreas-2024-12-23-16-27
+    - boreas-2024-12-04-14-28
+  full_clip: true
+model:
+  name: rafd
+  pretrained: true
+  n_frames: 4
+  tau: 1
+  stride: 4
+  n_layers: 2
+  n_heads: 1
+  topk: 200
+  use_enhance: true
+  use_flow: true
+  flow_guided: true
+  flow_mode: costvol
+  flow_cost_res: 64
+  flow_cross_layers: 2
+  flow_temp: true
+  flow_loss_norm: l1
+  score_thr: 0.3
+  loss_weights:
+    hm: 1.0
+    score: 1.0
+    reg: 1.0
+    wh: 0.1
+    ori: 1.0
+    flow: 1.0
+train:
+  seed: 42
+  lr: 0.0002
+  epochs: 10
+  batch_size: 4
+  num_workers: 28
+  loader_spawn: true
+  amp: true
+  final_video: false
+  wandb_project: radar_rafd
+  out_dir: ${RADAR_OUT_DIR}/rafd_zfull_b4_egodopp_est
+eval:
+  score_thr: 0.05
+  iou_thrs:
+  - 0.3
+  - 0.5
+  - 0.7
+  per_epoch_val_frames: 2000

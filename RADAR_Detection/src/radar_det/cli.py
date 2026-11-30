@@ -1,10 +1,10 @@
 """radar_det CLI — train / eval / viz a radar BEV detector from one YAML config.
 
 All run logic lives here (not in scratch scripts); outputs (checkpoints, renders)
-go to the config's out_dir on /raid.
+go to the config's out_dir.
 
-    python -m radar_det.cli train --config configs/resnet50_centernet.yaml
-    python -m radar_det.cli eval  --config <cfg> --ckpt <path>
+    python -m radar_det.cli train --config configs/rafd_zfull_b4_pre_nowd.yaml
+    python -m radar_det.cli eval  --config <cfg> --ckpt <path> [--dump-csv <prefix>]
     python -m radar_det.cli viz   --config <cfg> --ckpt <path> --n 8 --out <dir>
     python -m radar_det.cli video --config <cfg> --mode gt    --frames 0 300 --out out.mp4
     python -m radar_det.cli video --config <cfg> --mode infer --ckpt <path>  --out out.mp4

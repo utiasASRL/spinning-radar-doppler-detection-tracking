@@ -1,0 +1,84 @@
+name: rafd_zfull_b4_egodopp_s44
+
+# Seed replica of rafd_zfull_b4_egodopp (seed 44); the recipe is otherwise identical, see that file.
+# train.stop_after 6 ends the run after the epoch that is evaluated, while the cosine
+# schedule still spans train.epochs (capping epochs instead would change the learning rate).
+data:
+  root: ${RADAR_DATA_ROOT}
+  sequences:
+    # regional (6)
+    - {seq: boreas-2024-12-03-13-13, radar_csv: "${RADAR_DATA_ROOT}/labels/boreas-2024-12-03-13-13.csv"}
+    - {seq: boreas-2024-12-03-13-34, radar_csv: "${RADAR_DATA_ROOT}/labels/boreas-2024-12-03-13-34.csv"}
+    - {seq: boreas-2024-12-10-12-07, radar_csv: "${RADAR_DATA_ROOT}/labels/boreas-2024-12-10-12-07.csv"}
+    - {seq: boreas-2024-12-10-12-24, radar_csv: "${RADAR_DATA_ROOT}/labels/boreas-2024-12-10-12-24.csv"}
+    - {seq: boreas-2024-12-10-12-38, radar_csv: "${RADAR_DATA_ROOT}/labels/boreas-2024-12-10-12-38.csv"}
+    - {seq: boreas-2024-12-10-12-56, radar_csv: "${RADAR_DATA_ROOT}/labels/boreas-2024-12-10-12-56.csv"}
+    # skyway (5)
+    - {seq: boreas-2024-12-04-11-45, radar_csv: "${RADAR_DATA_ROOT}/labels/boreas-2024-12-04-11-45.csv"}
+    - {seq: boreas-2024-12-04-11-56, radar_csv: "${RADAR_DATA_ROOT}/labels/boreas-2024-12-04-11-56.csv"}
+    - {seq: boreas-2024-12-04-12-08, radar_csv: "${RADAR_DATA_ROOT}/labels/boreas-2024-12-04-12-08.csv"}
+    - {seq: boreas-2024-12-04-12-19, radar_csv: "${RADAR_DATA_ROOT}/labels/boreas-2024-12-04-12-19.csv"}
+    - {seq: boreas-2024-12-04-12-34, radar_csv: "${RADAR_DATA_ROOT}/labels/boreas-2024-12-04-12-34.csv"}
+    # suburbs (10)
+    - {seq: boreas-2024-12-03-12-54, radar_csv: "${RADAR_DATA_ROOT}/labels/boreas-2024-12-03-12-54.csv"}
+    - {seq: boreas-2024-12-05-14-25, radar_csv: "${RADAR_DATA_ROOT}/labels/boreas-2024-12-05-14-25.csv"}
+    - {seq: boreas-2025-01-08-10-59, radar_csv: "${RADAR_DATA_ROOT}/labels/boreas-2025-01-08-10-59.csv"}
+    - {seq: boreas-2025-01-08-11-22, radar_csv: "${RADAR_DATA_ROOT}/labels/boreas-2025-01-08-11-22.csv"}
+    - {seq: boreas-2025-01-08-12-28, radar_csv: "${RADAR_DATA_ROOT}/labels/boreas-2025-01-08-12-28.csv"}
+    - {seq: boreas-2025-02-15-16-58, radar_csv: "${RADAR_DATA_ROOT}/labels/boreas-2025-02-15-16-58.csv"}
+    - {seq: boreas-2025-02-15-17-19, radar_csv: "${RADAR_DATA_ROOT}/labels/boreas-2025-02-15-17-19.csv"}
+    - {seq: boreas-2025-02-21-14-51, radar_csv: "${RADAR_DATA_ROOT}/labels/boreas-2025-02-21-14-51.csv"}
+    - {seq: boreas-2025-02-22-11-32, radar_csv: "${RADAR_DATA_ROOT}/labels/boreas-2025-02-22-11-32.csv"}
+    - {seq: boreas-2025-02-22-12-26, radar_csv: "${RADAR_DATA_ROOT}/labels/boreas-2025-02-22-12-26.csv"}
+    # urban (7)
+    - {seq: boreas-2025-08-06-06-33, radar_csv: "${RADAR_DATA_ROOT}/labels/boreas-2025-08-06-06-33.csv"}
+    - {seq: boreas-2025-08-06-07-05, radar_csv: "${RADAR_DATA_ROOT}/labels/boreas-2025-08-06-07-05.csv"}
+    - {seq: boreas-2025-08-06-07-41, radar_csv: "${RADAR_DATA_ROOT}/labels/boreas-2025-08-06-07-41.csv"}
+    - {seq: boreas-2025-08-06-08-35, radar_csv: "${RADAR_DATA_ROOT}/labels/boreas-2025-08-06-08-35.csv"}
+    - {seq: boreas-2025-08-06-10-48, radar_csv: "${RADAR_DATA_ROOT}/labels/boreas-2025-08-06-10-48.csv"}
+    - {seq: boreas-2025-08-06-11-32, radar_csv: "${RADAR_DATA_ROOT}/labels/boreas-2025-08-06-11-32.csv"}
+    - {seq: boreas-2025-08-06-12-20, radar_csv: "${RADAR_DATA_ROOT}/labels/boreas-2025-08-06-12-20.csv"}
+  bev: {range_m: 75.2, size: 1024}
+  max_dt_us: 60000
+  remove_doppler: true       # ego-motion Doppler range correction
+  split_routes:              # whole-route held-out split (one val + one test route per area)
+    val:  [boreas-2024-12-10-12-38, boreas-2024-12-04-12-19, boreas-2025-02-22-11-32, boreas-2025-08-06-11-32]
+    test: [boreas-2024-12-10-12-56, boreas-2024-12-04-12-34, boreas-2025-02-22-12-26, boreas-2025-08-06-12-20]
+
+model:
+  name: rafd
+  pretrained: true           # ImageNet backbone, as in the RADIATE reproduction
+  n_frames: 4
+  tau: 1
+  stride: 4
+  n_layers: 2                # decoder depth as in the RaFD paper
+  n_heads: 1
+  topk: 200
+  use_enhance: true
+  use_flow: true
+  flow_guided: true
+  flow_mode: costvol
+  flow_cost_res: 64
+  flow_cross_layers: 2
+  flow_temp: true
+  flow_loss_norm: l1
+  score_thr: 0.3
+  loss_weights: {hm: 1.0, score: 1.0, reg: 1.0, wh: 0.1, ori: 1.0, flow: 1.0}
+
+train:
+  seed: 44
+  lr: 0.0002
+  epochs: 10                 # cosine schedule over all epochs
+  stop_after: 6                # stop after the evaluated epoch; schedule unchanged
+  batch_size: 4
+  num_workers: 28            # Doppler removal adds ~0.3 s of CPU per frame in the loader
+  loader_spawn: true         # spawn dataloader workers (fork segfaulted with the cluster's OpenCV build)
+  amp: true
+  final_video: false         # skip the end-of-training video (it needs lidar data and poses)
+  wandb_project: radar_rafd  # optional Weights & Biases logging; a no-op when not logged in
+  out_dir: ${RADAR_OUT_DIR}/rafd_zfull_b4_egodopp_s44
+
+eval:
+  score_thr: 0.05
+  iou_thrs: [0.3, 0.5, 0.7]
+  per_epoch_val_frames: 2000 # cap per-epoch val loss/AP cost (final report uses full splits)
