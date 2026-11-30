@@ -2,7 +2,7 @@
 
 Runs MS3D's label-generation chain as a black box:
 
-  ensemble_kbf.py        Kernel-BasedFusion of the 36 views -> initial_pseudo_labels
+  ensemble_kbf.py        Kernel-BasedFusion of all views -> initial_pseudo_labels
   generate_tracks.py     SimpleTrack over vehicles (all + static-only) and peds
   temporal_refinement.py track filtering + rolling-KBF + box propagation
                          -> final_ps_dict.pkl  (the FT MS3D Ensemble GT labels)

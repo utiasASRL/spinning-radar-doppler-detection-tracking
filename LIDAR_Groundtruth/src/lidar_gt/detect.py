@@ -57,7 +57,7 @@ def vehicle_filter(pkl_path: str, ego_rect=None) -> str:
 
 
 def _views(cfg: PipelineCfg) -> List[Tuple]:
-    """Enumerate (head, sweeps, tta, eval_tag) for all 36 views. The eval_tag is
+    """Enumerate (head, sweeps, tta, eval_tag) for every view. The eval_tag is
     namespaced by head AND sequence: MS3D writes result.pkl under the *model's*
     output tree, not the target dataset's, so two sequences sharing a tag would
     overwrite each other (and the glob below would pick the wrong one)."""

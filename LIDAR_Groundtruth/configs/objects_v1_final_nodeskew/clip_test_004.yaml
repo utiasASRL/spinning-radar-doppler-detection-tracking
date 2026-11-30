@@ -1,12 +1,13 @@
 # ============================================================================
-# objects_v1_final_nodeskew — ABLATION of objects_v1_final: the identical locked
-# production pipeline with `data.deskew: false`, i.e. run on the RAW (motion-
+# objects_v1_final_nodeskew — label-quality evaluation: the locked production
+# pipeline with `data.deskew: false`, i.e. run on the RAW (motion-
 # distorted) sweeps. boreas-objects-v1 was annotated on the raw sweeps (and its
 # lidar timestamps sit at the END of each sweep, so deskewing moves the points
 # ~0.3 m relative to the GT boxes at driving speed); the v3_rot45 heads were also
 # fine-tuned on raw sweeps. This run measures the pipeline's label quality in the
 # annotators' own frame; the deskew-on run is the production configuration.
-# Everything else is byte-identical to objects_v1_final/<clip>.yaml.
+# Apart from the data source, frame range, output paths and the absent video /
+# transfer stages, the settings are those of configs/zfull/zfull_ms3d.yaml.
 # ============================================================================
 name: objv1_final_nodeskew_clip_test_004
 
@@ -14,7 +15,7 @@ data:
   root: /raid/exi/
   sequence: boreas-objects-v1
   frame_range: [15237, 15431]              # lidar idx slice: clip clip_test_004 (96 GT frames) + 3 lead-in frames
-  rotate_deg: 42.5                       # matches inference + v4 FT training
+  rotate_deg: 42.5                       # vehicle-align; the heads were fine-tuned at 45
   ego_rect: [-1.37, 0.63, -0.64, 3.62]
   ego_strip_neg_only: true
   deskew: false                          # ABLATION: raw sweeps (production = true)

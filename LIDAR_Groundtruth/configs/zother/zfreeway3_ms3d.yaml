@@ -11,16 +11,10 @@
 # delivered routes have had ms3d/sequences PRUNED — re-running the build lane over
 # that config would rebuild all 31 datasets (9 GB each) to no purpose.
 #
-# Everything below the `sequences:` list is VERBATIM from skyway_ft_waymo_only.yaml
+# Everything below the `sequences:` list is identical to zother_ms3d.yaml
 # (the 2 proven v3_rot45 re-FT Waymo heads, 12 views, DISCARD [3,2,1], +42.5deg
 # vehicle-align, deskew on) except for:
-#   * paths, which are per-sequence via the {region}/{sequence} tokens,
-#   * detect.gpus [0,1,3]   (GPU 2 is broken),
-#   * mctrack.conf_th 0.8   (aligned with ct_track min_refined_score; cosmetic only —
-#                            cls +1 "confident"; its ct_track counterpart is
-#                            min_score in third_party/ct_track/config/mctrack.yaml,
-#                            also 0.7),
-#   * an `export:` block     (stage 5: lidar-frame CSV -> ct_track -> txt -> mp4).
+#   * detect.gpus [0, 3]    (see the note on that line).
 #
 # Each sequence's outputs live under its own read-write outputs/ folder:
 #   outputs/ms3d/            MS3D CustomDataset (lidar/*.npy, ImageSets) + ps/
@@ -42,7 +36,7 @@ data:
   root: /raid/exi/z_other_boreas/{region}/{sequence}   # holds the read-only symlink + outputs/
   sequence: "{sequence}"
   frame_range: null
-  rotate_deg: 42.5                       # matches inference + v4 FT training
+  rotate_deg: 42.5                       # vehicle-align; the heads were fine-tuned at 45
   ego_rect: [-1.37, 0.63, -0.64, 3.62]
   ego_strip_neg_only: true
 

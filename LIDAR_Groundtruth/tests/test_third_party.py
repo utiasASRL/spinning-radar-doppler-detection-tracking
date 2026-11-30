@@ -230,6 +230,26 @@ def test_manifest_matches_what_the_pipeline_loads():
     assert used == {f.dest for f in model_zoo.FILES}
 
 
+@pytest.mark.parametrize("head", ["anchorhead", "centerhead"])
+def test_finetune_defaults_reproduce_the_checkpoints_the_pipeline_loads(head, monkeypatch, tmp_path):
+    """`finetune train --head X` with no other flags must use a head cfg that is
+    snapshotted in configs/finetune and write to the ckpt path the configs load."""
+    from lidar_gt import finetune
+    seen = {}
+    monkeypatch.setattr(finetune.subprocess, "run",
+                        lambda cmd, **kw: seen.update(cmd=cmd) or subprocess.CompletedProcess(cmd, 0))
+    monkeypatch.setattr(sys, "argv", ["finetune", "train", "--head", head, "--ms3d-root", str(tmp_path)])
+    finetune.main()
+    cmd = seen["cmd"]
+    cfg, tag = cmd[cmd.index("--cfg_file") + 1], cmd[cmd.index("--extra_tag") + 1]
+    assert (LG / "configs/finetune" / Path(cfg).name).is_file()
+    assert cfg.startswith("cfgs/target_custom/")
+    ckpt = f"output/target_custom/{Path(cfg).stem}/{tag}/ckpt/checkpoint_epoch_10.pth"
+    assert ckpt in {f.dest for f in model_zoo.FILES}
+    assert cmd[cmd.index("--pretrained_model") + 1].endswith(
+        f"model_zoo/waymo_pretrained/waymo_pv_rcnn_plusplus_resnet_{head}_4f_xyzt_allcls.pth")
+
+
 @pytest.mark.skipif(not (TP / "MS3D" / "model_zoo").is_dir(), reason="model files not installed")
 def test_installed_model_files_verify():
     assert check(str(TP / "MS3D")) == []

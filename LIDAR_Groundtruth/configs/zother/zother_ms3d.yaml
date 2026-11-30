@@ -6,16 +6,15 @@
 # boreas-2025-08-13-07-54 is deliberately absent: it ships radar only (0 lidar
 # frames), and detection runs on lidar, so the pipeline cannot label it.
 #
-# Everything below the `sequences:` list is VERBATIM from skyway_ft_waymo_only.yaml
+# Everything below the `sequences:` list is identical to configs/zfull/zfull_ms3d.yaml
 # (the 2 proven v3_rot45 re-FT Waymo heads, 12 views, DISCARD [3,2,1], +42.5deg
 # vehicle-align, deskew on) except for:
-#   * paths, which are per-sequence via the {region}/{sequence} tokens,
-#   * detect.gpus [0,1,3]   (GPU 2 is broken),
-#   * mctrack.conf_th 0.8   (aligned with ct_track min_refined_score; cosmetic only —
-#                            cls +1 "confident"; its ct_track counterpart is
-#                            min_score in third_party/ct_track/config/mctrack.yaml,
-#                            also 0.7),
-#   * an `export:` block     (stage 5: lidar-frame CSV -> ct_track -> txt -> mp4).
+#   * paths (/raid/exi/z_other_boreas) and the MCTrack config file, which is a
+#     numerically identical copy of zfull's,
+#   * mctrack.conf_th 0.8   (zfull: 0.7 — the score at which a box is written back as
+#                            cls +1 "confident"; set here to ct_track's
+#                            min_refined_score. Cosmetic: ct_track filters on
+#                            score, not cls).
 #
 # Each sequence's outputs live under its own read-write outputs/ folder:
 #   outputs/ms3d/            MS3D CustomDataset (lidar/*.npy, ImageSets) + ps/
@@ -67,7 +66,7 @@ data:
   root: /raid/exi/z_other_boreas/{region}/{sequence}   # holds the read-only symlink + outputs/
   sequence: "{sequence}"
   frame_range: null
-  rotate_deg: 42.5                       # matches inference + v4 FT training
+  rotate_deg: 42.5                       # vehicle-align; the heads were fine-tuned at 45
   ego_rect: [-1.37, 0.63, -0.64, 3.62]
   ego_strip_neg_only: true
 

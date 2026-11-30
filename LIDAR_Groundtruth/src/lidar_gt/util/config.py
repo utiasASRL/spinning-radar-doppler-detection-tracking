@@ -3,7 +3,7 @@
 This is the single source of truth for the FT MS3D Ensemble GT-labeling pipeline. The
 CLI builds every stage (dataset build -> detection -> fusion -> render -> eval)
 from it; nothing about the run lives in scratch scripts. See
-``configs/ensemble_b.yaml`` for the production values and the README for what each
+``configs/zfull/zfull_ms3d.yaml`` for the production values and the README for what each
 field tunes.
 
 A YAML may also carry a ``sequences:`` list of ``<region>/<sequence>`` entries; it

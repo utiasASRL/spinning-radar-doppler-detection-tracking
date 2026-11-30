@@ -1,6 +1,6 @@
-"""Reproduce the two Waymo->Boreas fine-tuned heads (GT v3) used by FT MS3D Ensemble.
+"""Reproduce the two Waymo->Boreas fine-tuned heads (gtft_v3_rot45) used by FT MS3D Ensemble.
 
-These heads (PV-RCNN++ anchor + center, epoch 10) are 2 of the 6 detectors fused
+These heads (PV-RCNN++ anchor + center, epoch 10) are the two detectors fused
 in the labelling pipeline. They are a fixed input there; this module exists so
 their provenance lives in the repo, not in a scratch script. Two steps:
 
@@ -100,13 +100,13 @@ def build_finetune_dataset(base_build: str, labels_dir: str, out_dir: str,
 
 def train_head(ms3d: MS3DCfg, head: str, gpus=(1, 2, 3), num_epochs: int = 10,
                master_port: int = 29505, cfg_name: str = None,
-               extra_tag: str = "gtft_v3") -> None:
+               extra_tag: str = "gtft_v3_rot45") -> None:
     """Fine-tune one head (anchorhead|centerhead) from the Waymo pretrained ckpt.
-    Snapshotted config: configs/finetune/boreas_gtft_v3_pv_rcnn_plusplus_<head>_4f.yaml
-    (place it under MS3D tools/cfgs/target_custom/ — see the README). For the
-    vehicle-aligned re-FT pass, give the rotated head cfg via ``cfg_name`` and a
-    distinct ``extra_tag`` so its checkpoints don't overwrite the un-rotated run."""
-    cfg = cfg_name or f"cfgs/target_custom/boreas_gtft_v3_pv_rcnn_plusplus_{head}_4f.yaml"
+    Snapshotted config: configs/finetune/boreas_gtft_v3_rot45_pv_rcnn_plusplus_<head>_4f.yaml
+    (place it under MS3D tools/cfgs/target_custom/ — see the README). The defaults
+    reproduce the checkpoints the pipeline loads; for a different run pass its head
+    cfg via ``cfg_name`` and a distinct ``extra_tag`` so it does not overwrite them."""
+    cfg = cfg_name or f"cfgs/target_custom/boreas_gtft_v3_rot45_pv_rcnn_plusplus_{head}_4f.yaml"
     pre = ms3d.abspath(f"model_zoo/waymo_pretrained/waymo_pv_rcnn_plusplus_resnet_{head}_4f_xyzt_allcls.pth")
     cmd = [ms3d.python, "-m", "torch.distributed.launch",
            f"--nproc_per_node={len(gpus)}", f"--master_port={master_port}", "train.py",
@@ -129,8 +129,8 @@ def main():
     t.add_argument("--head", required=True, choices=["anchorhead", "centerhead"])
     t.add_argument("--ms3d-root", default="LIDAR_Groundtruth/third_party/MS3D")
     t.add_argument("--python", default="python")
-    t.add_argument("--cfg", default=None)            # rotated head cfg path (under MS3D tools)
-    t.add_argument("--extra-tag", default="gtft_v3")
+    t.add_argument("--cfg", default=None)            # head cfg path under MS3D tools (default: v3_rot45)
+    t.add_argument("--extra-tag", default="gtft_v3_rot45")
     a = ap.parse_args()
     if a.cmd == "build":
         build_finetune_dataset(a.base, a.labels, a.out, a.rotate_deg)

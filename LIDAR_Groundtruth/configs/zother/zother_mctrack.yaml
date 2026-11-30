@@ -1,11 +1,11 @@
 # ============================================================================
 # MCTrack offline (GLOBAL) tracking config for the z_other_boreas 31-route run.
 #
-# Numerically IDENTICAL to configs/mctrack/boreas_offline.yaml -- copied so the
-# 28-route run has its own frozen pair of configs. The one zfull change ("+1 at
-# 0.7 instead of 0.8") is NOT in this file: the +1/-1 two-tier flag is written
-# back by lidar_gt (mctrack.py), so it lives in zfull_ms3d.yaml as
-# `mctrack.conf_th: 0.7`. The thresholds below are MCTrack's own internals --
+# Numerically IDENTICAL to configs/zfull/zfull_mctrack.yaml -- copied so the
+# 31-route run has its own frozen pair of configs. The confident/unconfident cut
+# is NOT in this file: the +1/-1 two-tier flag is written back by lidar_gt
+# (mctrack.py), so it lives in zother_ms3d.yaml as `mctrack.conf_th: 0.8`. The
+# thresholds below are MCTrack's own internals --
 # GLOBAL_TRACK_SCORE is a log-odds keep-floor (0.0 == p 0.50), INPUT_SCORE and
 # CONFIRMED_* are probabilities.
 #
