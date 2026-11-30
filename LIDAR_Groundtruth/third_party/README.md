@@ -20,6 +20,16 @@ git clone --recursive <this repo>
 git submodule update --init --recursive
 ```
 
+ct_track has a submodule of its own, `external/pysteam`, which it lists with an SSH
+address. Without an SSH key registered on GitHub that one step fails ("Permission
+denied (publickey)") while everything else is cloned. Fetch it over HTTPS instead:
+
+```bash
+git -c url."https://github.com/".insteadOf="git@github.com:" submodule update --init --recursive
+```
+
+The same `-c ...` option can be given to `git clone --recursive` directly.
+
 ## 2. Install
 
 `lidar_gt` runs in the `ms3d` env and shells out to MS3D's tools with the same
@@ -32,7 +42,7 @@ beyond its requirements.
 cd LIDAR_Groundtruth/third_party/MS3D && python setup.py develop      # builds the pcdet CUDA ops
 cd tracker && pip install -e . && cd ../../../..
 pip install -e LIDAR_Groundtruth/third_party/pyboreas
-pip install -e LIDAR_Groundtruth/third_party/ct_track
+(cd LIDAR_Groundtruth/third_party/ct_track && pip install -r requirements.txt)   # ct_track + its pinned pysteam
 pip install -e LIDAR_Groundtruth/src
 
 # mctrack env
