@@ -33,10 +33,8 @@ it at the instant the radar beam swept that vehicle. Over 250 km of vehicle-dens
 routes are then used to train the radar detectors.
 
 <p align="center">
-  <img src="docs/media/labelling.webp" width="860" alt="Lidar labels and the same labels transferred to the radar scan">
+  <img src="docs/media/labelling.webp" width="860" alt="Lidar labels shown on camera and lidar, then transferred to the radar scan">
 </p>
-
-Code: [`LIDAR_Groundtruth/`](LIDAR_Groundtruth)
 
 ### 2. Doppler undistortion for detection
 
@@ -48,9 +46,6 @@ measurements and undo this distortion before the image is passed to the detector
   <img src="docs/media/undistortion.webp" width="860" alt="A radar scan before and after Doppler undistortion">
 </p>
 
-Code: [`RADAR_Detection/`](RADAR_Detection), with reimplementations of the RaFD and
-SIRA detectors in [`RADAR_Detection/third_party/`](RADAR_Detection/third_party)
-
 ### 3. Doppler velocity prior for tracking
 
 At 4 Hz, a vehicle moves far between two radar scans, and a tracker that starts
@@ -61,8 +56,6 @@ velocity of the tracker's motion model.
 <p align="center">
   <img src="docs/media/tracking.webp" width="860" alt="Tracking with zero-velocity initialization and with the Doppler prior">
 </p>
-
-Code: [`RADAR_Detection/src/radar_det/track/`](RADAR_Detection/src/radar_det/track)
 
 ---
 
@@ -122,8 +115,7 @@ request: email the author at ericx.xie@mail.utoronto.ca.
 
 ## Data
 
-The experiments use Boreas-RT and, for evaluating the lidar labels, the annotated
-`boreas-objects-v1` sequence; both are read through
+The experiments use [Boreas-RT](https://www.boreas.utias.utoronto.ca/), read through
 [pyboreas](https://github.com/utiasASRL/pyboreas). The detector reproductions in
 `RADAR_Detection/third_party` are checked on
 [RADIATE](https://github.com/marcelsheeny/radiate_sdk).
