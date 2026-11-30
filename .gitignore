@@ -1,6 +1,6 @@
-# ---- Vendored upstream repos (reproduce via clone — see third_party/README.md) ----
-# Only MS3D + pyboreas are used this ensemble; any other clone present on disk is ignored too.
-LIDAR_Groundtruth/third_party/*/
+# ---- Vendored repos are git submodules (see .gitmodules, third_party/README.md) ----
+# ct_track is not one yet: its upstream is private (see third_party/README.md).
+LIDAR_Groundtruth/third_party/ct_track/
 
 # ---- Model weights ----
 LIDAR_Groundtruth/weights/

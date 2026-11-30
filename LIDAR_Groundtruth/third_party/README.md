@@ -1,65 +1,141 @@
-# Third-party (vendored) dependencies
+# Third-party code and model files
 
-These repos are large and gitignored; reproduce them by cloning at the pinned
-commit and applying our patch. Three are used by the FT MS3D Ensemble pipeline:
+The labelling pipeline calls four external repos. Three are git submodules of this
+repo; none of their code is copied here.
 
-| repo     | role                                                              | env        |
-|----------|-------------------------------------------------------------------|------------|
-| MS3D     | detection (OpenPCDet `pcdet`) + KBF fusion + SimpleTrack + refine | `ms3d`     |
-| pyboreas | Boreas data loading, box geometry/projection, KITTI-style 3D mAP  | `ms3d`     |
-| MCTrack  | offline post-fusion tracker (stage 3b) — track_ids + velocity     | `mctrack`  |
+| Folder | Role | Conda env | Source | Changes |
+|---|---|---|---|---|
+| `MS3D` | detection (OpenPCDet `pcdet`), KBF fusion, tracking, temporal refinement | `ms3d` | our fork [Epic-Eric/MS3D](https://github.com/Epic-Eric/MS3D) of [darrenjkt/MS3D](https://github.com/darrenjkt/MS3D) | one commit on top of upstream `ffed761` |
+| `MCTrack` | offline post-fusion tracker (track ids, velocity) | `mctrack` | our fork [Epic-Eric/MCTrack](https://github.com/Epic-Eric/MCTrack) of [megvii-research/MCTrack](https://github.com/megvii-research/MCTrack) | one commit on top of upstream `a648ee2` |
+| `pyboreas` | Boreas data loading, box geometry, 3D mAP | `ms3d` | [utiasASRL/pyboreas](https://github.com/utiasASRL/pyboreas) | none (upstream `ae3b549`) |
+| `ct_track` | continuous-time trajectory refinement | `ms3d` | utiasASRL/ct_track, **private, not a submodule** | see [ct_track](#ct_track) |
 
-`lidar_gt` itself runs in the `ms3d` conda env (it imports `pyboreas` and shells
-out to MS3D's tools with the same interpreter — `ms3d.python` in the config). The
-MCTrack stage shells out to a second `mctrack` env (`mctrack.python`); `lidar_gt`
-never imports MCTrack directly.
+The exact commit of each submodule is whatever this repo pins: `git submodule status`.
 
-## MS3D
-- Upstream: https://github.com/darrenjkt/MS3D — commit `ffed761`.
-- Clone into `LIDAR_Groundtruth/third_party/MS3D`, then:
-  ```bash
-  git -C LIDAR_Groundtruth/third_party/MS3D apply ../../../patches/ms3d.patch
-  pip install -e LIDAR_Groundtruth/third_party/MS3D   # into the ms3d env
-  ```
-- **What the patch contains (and only this):** the unavoidable source edits where
-  MS3D hardcodes its Docker install path `/MS3D/...`, repointed to this checkout,
-  plus the per-epoch validation-loss hook in `train_utils.py` used when fine-tuning
-  the two Waymo heads. It touches 8 source files — no config YAMLs. All run config
-  (ps_config, dataset config, ensemble list) is **generated at runtime** by
-  `lidar_gt` into `runs/`, never patched in.
-- **Install-path note:** the patch hardcodes this machine's absolute path. On a
-  different checkout, retarget it first:
-  ```bash
-  sed -i "s#/home/exi/Desktop/Eric_X_UTIAS_2026#$(pwd)#g" patches/ms3d.patch
-  ```
-- **Weights + data the pipeline expects** (created once, all symlinks — never edits):
-  - `MS3D/model_zoo/{waymo,lyft,nuscenes}_pretrained/*.pth` → `LIDAR_Groundtruth/weights/ms3d/*`
-  - `MS3D/data/<seq_name>` → the `/raid` dataset workdir (created by `lidar_gt build`)
-  - `MS3D/output/target_custom/boreas_gtft_v3_*/.../checkpoint_epoch_10.pth` — the
-    two fine-tuned heads (produced by the fine-tuning run; see the main README).
+## 1. Get the code
 
-## pyboreas
-- Upstream: https://github.com/utiasASRL/pyboreas.
-  ```bash
-  git clone https://github.com/utiasASRL/pyboreas LIDAR_Groundtruth/third_party/pyboreas
-  pip install -e LIDAR_Groundtruth/third_party/pyboreas   # into the ms3d env
-  ```
+```bash
+git clone --recursive <this repo>
+# or, in an existing clone:
+git submodule update --init --recursive
+```
 
-## MCTrack
-- Upstream: https://github.com/megvii-research/MCTrack — commit `a648ee2`.
-- Clone into `LIDAR_Groundtruth/third_party/MCTrack`, then apply our patch:
-  ```bash
-  git clone https://github.com/megvii-research/MCTrack LIDAR_Groundtruth/third_party/MCTrack
-  git -C LIDAR_Groundtruth/third_party/MCTrack apply ../../../patches/mctrack.patch
-  ```
-  It runs in its own `mctrack` conda env (see MCTrack's README for deps); `lidar_gt`
-  shells out to it via `mctrack_runner.py` and never imports it. No `pip install -e`
-  — the runner adds `mctrack.root` to `sys.path`.
-- **What the patch contains (and only this):** one `None`-guard in
-  `tracker/trajectory.py::filtering` so a track with a leading interpolation gap at
-  birth is skipped instead of crashing the offline post-processing (see
-  `patches/README.md`). No config/logic changes; the tracking-only MCTrack config we
-  use is `LIDAR_Groundtruth/configs/mctrack/boreas_offline.yaml`, never patched in.
+## 2. Install
 
-> mmdetection3d and DetZero were used by earlier model variants and are **not**
-> part of the FT MS3D Ensemble; they are kept only on the `model_zoo` branch.
+`lidar_gt` runs in the `ms3d` env and shells out to MS3D's tools with the same
+interpreter. MCTrack runs in its own `mctrack` env; `lidar_gt` never imports it
+(`mctrack_runner.py` adds `mctrack.root` to `sys.path`), so it needs no install step
+beyond its requirements.
+
+```bash
+# ms3d env — follow MS3D/docs/INSTALL.md for torch / spconv / CUDA first
+cd LIDAR_Groundtruth/third_party/MS3D && python setup.py develop      # builds the pcdet CUDA ops
+cd tracker && pip install -e . && cd ../../../..
+pip install -e LIDAR_Groundtruth/third_party/pyboreas
+pip install -e LIDAR_Groundtruth/third_party/ct_track                 # once you have it, see below
+pip install -e LIDAR_Groundtruth/src
+
+# mctrack env
+pip install -r LIDAR_Groundtruth/third_party/MCTrack/requirements.txt
+```
+
+## 3. Model files
+
+The pipeline loads six files from inside the MS3D checkout. None of them is in any
+repository, and none can be downloaded without asking: all six derive from the
+Waymo Open Dataset.
+
+**a. Waymo pre-trained PV-RCNN++ (2 configs + 2 checkpoints), from the MS3D author.**
+MS3D does not publish its Waymo models because of the
+[Waymo Dataset License Agreement](https://waymo.com/open/terms/). Follow the
+instructions in the [MS3D README](https://github.com/darrenjkt/MS3D#pre-trained-model-zoo):
+email the author (darrenjktsai@gmail.com) with your name, institute, a screenshot of
+your Waymo dataset registration confirmation mail and your intended usage. You will
+receive a model-zoo folder. Point the installer at its `waymo` sub-folder:
+
+```bash
+python -m lidar_gt.model_zoo install /path/to/model_zoo/waymo
+```
+
+This checks each file's SHA-256 and copies the four the pipeline uses to
+`MS3D/model_zoo/waymo_pretrained/` under the names the configs expect. It never
+overwrites an existing file that differs.
+
+**b. Our Boreas fine-tuned checkpoints (2 files), from us.**
+The two detectors the pipeline actually runs are those Waymo models fine-tuned on
+Boreas, so the same license applies and we do not provide links to them. If you
+would like to have them, please send an email to ericx.xie@mail.utoronto.ca with
+your name, institute, a screenshot of your Waymo dataset registration confirmation
+mail and your intended usage. We are not allowed to share the checkpoints if they
+will be used for any profit-oriented activities. Put the two files at
+
+```
+MS3D/output/target_custom/boreas_gtft_v3_rot45_pv_rcnn_plusplus_anchorhead_4f/gtft_v3_rot45/ckpt/checkpoint_epoch_10.pth
+MS3D/output/target_custom/boreas_gtft_v3_rot45_pv_rcnn_plusplus_centerhead_4f/gtft_v3_rot45/ckpt/checkpoint_epoch_10.pth
+```
+
+Alternatively, reproduce them from the Waymo checkpoints in (a) with the recipe in
+the main README ("Fine-tuned heads").
+
+**c. Verify.**
+
+```bash
+python -m lidar_gt.model_zoo check      # "all 6 model files present and verified"
+```
+
+At inference each fine-tuned checkpoint is loaded with the *Waymo* head config from
+(a); the fine-tune configs in `configs/finetune/` are only needed to re-train.
+
+## 4. What our forks change
+
+**MS3D** (6 files, upstream `ffed761` → fork):
+
+| File | Change |
+|---|---|
+| `pcdet/utils/compatibility_utils.py` | The target dataset configs are resolved relative to the checkout. Upstream hardcodes its Docker path `/MS3D/tools/cfgs/...`. |
+| `tools/cfgs/dataset_configs/custom_dataset_da.yaml` | Boreas values: `SHIFT_COOR [0, 0, 2.05]` (upstream 1.8) and `DATA_PATH ../data/boreas`. |
+| `pcdet/datasets/custom/custom_dataset.py` | Point-cloud extension inferred from the file name (we store `.npy`); a `USE_GT_LABELS` path that reads ground-truth boxes for supervised fine-tuning; `evaluation` returns instead of raising when no KITTI metric is requested. |
+| `pcdet/utils/box_fusion_utils.py` | KBF skips a frame with no detections. Upstream raises `IndexError`. |
+| `tools/train.py`, `tools/train_utils/train_utils.py` | Optional per-epoch validation loss (`--val_loss`), used when fine-tuning. |
+
+**MCTrack** (1 file, upstream `a648ee2` → fork):
+
+| File | Change |
+|---|---|
+| `tracker/trajectory.py` | `Trajectory.filtering` skips interpolation for a gap at the very start of a track. Upstream raises `TypeError` there during offline post-processing. |
+
+Both are regression-tested in `tests/test_third_party.py`.
+
+## 5. Settings specific to our set-up
+
+Change these when the sensor, vehicle or machine differs from ours.
+
+| Setting | Where | Our value | Meaning |
+|---|---|---|---|
+| `SHIFT_COOR` z | `MS3D/tools/cfgs/dataset_configs/custom_dataset_da.yaml` (used by detection) **and** `fusion.shift_coor` in every `configs/*/*_ms3d.yaml` (used by fusion) | 2.05 | Height of the lidar above the ground, in metres. The two must be equal; a test enforces it. |
+| `POINT_CLOUD_RANGE` | same MS3D file, and `export.crop_range_m` in our configs | ±75.2 m | Detector input range. Labels outside it are cropped. |
+| `data.rotate_deg` | `configs/*/*_ms3d.yaml` | 42.5 | Rotation that aligns the Boreas lidar frame with the vehicle's forward axis before detection. |
+| `data.ego_rect` | `configs/*/*_ms3d.yaml` | `[-1.37, 0.63, -0.64, 3.62]` | Footprint of our vehicle in the rotated frame; boxes centred inside it are dropped. |
+| Data and output paths | `data.root`, `dataset.workdir`, `fusion.save_dir`, `export.dir`, `transfer.dir` in our configs; `DATA_PATH` in `configs/finetune/*_dataset.yaml` | under `/raid/exi/...` | Absolute paths on our machine. |
+| Interpreters | `ms3d.python`, `mctrack.python`, `export.python`, `transfer.video_python` | `/home/exi/miniconda3/envs/<env>/bin/python` | One per conda env. |
+| `detect.gpus` | `configs/*/*_ms3d.yaml` | `[0, 1, 3]` | GPU ids used for the detection sweep. |
+
+`DATA_PATH ../data/boreas` in the MS3D dataset config is only a placeholder: the
+pipeline passes the real path for each sequence on the command line and symlinks the
+dataset into `MS3D/data/<sequence>`.
+
+## ct_track
+
+ct_track is developed in a private repository of the UTIAS Autonomous Space Robotics
+Lab, so it cannot be a submodule of a public repo. If you have access, clone it to
+`LIDAR_Groundtruth/third_party/ct_track`. The pipeline was run with its `main` at
+`a117655` plus one local change that is not upstream:
+
+```yaml
+# src/ct_track/config/mctrack.yaml
+min_load_score: 0.5      # upstream: 0.8
+```
+
+Together with `refine_score.min_refined_score: 0.8` in `optimization.yaml` these are
+the two score thresholds described in the main README. Without ct_track the pipeline
+runs up to and including the `mctrack` stage.

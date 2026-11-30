@@ -1,0 +1,9 @@
+[submodule "LIDAR_Groundtruth/third_party/MS3D"]
+	path = LIDAR_Groundtruth/third_party/MS3D
+	url = https://github.com/Epic-Eric/MS3D.git
+[submodule "LIDAR_Groundtruth/third_party/MCTrack"]
+	path = LIDAR_Groundtruth/third_party/MCTrack
+	url = https://github.com/Epic-Eric/MCTrack.git
+[submodule "LIDAR_Groundtruth/third_party/pyboreas"]
+	path = LIDAR_Groundtruth/third_party/pyboreas
+	url = https://github.com/utiasASRL/pyboreas.git
